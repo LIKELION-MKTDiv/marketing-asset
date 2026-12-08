@@ -66,6 +66,20 @@ def send_slack_message(message):
     except Exception as e:
         print(f"❌ 슬랙 알림 실패: {e}")
 
+def sheets_retry(fn, label, max_retry=5):
+    # 💡 구글 시트 API 일시 오류(429/500/502/503) 시 대기 후 재시도: 10s → 20s → 40s → 80s
+    for attempt in range(1, max_retry + 1):
+        try:
+            return fn()
+        except gspread.exceptions.APIError as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            if code in (429, 500, 502, 503) and attempt < max_retry:
+                wait = 5 * (2 ** attempt)
+                print(f"⚠️ {label} 실패({code}) → {wait}초 후 재시도 {attempt}/{max_retry - 1}")
+                time.sleep(wait)
+                continue
+            raise
+
 # ==========================================
 # 2. 매체별 수집 함수
 # ==========================================
@@ -633,17 +647,21 @@ def main():
     gc = gspread.authorize(creds)
 
     try:
-        sh = gc.open_by_key(SPREADSHEET_ID)
-        ws = sh.worksheet(TARGET_SHEET_NAME)
+        sh = sheets_retry(lambda: gc.open_by_key(SPREADSHEET_ID), "시트 열기")
+        ws = sheets_retry(lambda: sh.worksheet(TARGET_SHEET_NAME), "탭 열기")
         LIMIT_ROW = 5000
-        ws.batch_clear([f"E2:K{LIMIT_ROW}"])
 
         data_to_write = final_df.values.tolist()
         if len(data_to_write) > (LIMIT_ROW - 1):
+            print(f"⚠️ {len(data_to_write)}행 중 {LIMIT_ROW - 1}행까지만 반영됩니다 (초과분 잘림).")
             data_to_write = data_to_write[:LIMIT_ROW - 1]
 
         if data_to_write:
-            ws.update(range_name="E2", values=data_to_write, value_input_option='USER_ENTERED')
+            # 💡 먼저 새 데이터를 덮어쓰고, 그 아래 남은 이전 행만 지움 (중간 실패 시 시트가 빈 상태로 남지 않도록)
+            sheets_retry(lambda: ws.update(range_name="E2", values=data_to_write, value_input_option='USER_ENTERED'), "데이터 쓰기")
+            last_row = len(data_to_write) + 1
+            if last_row < LIMIT_ROW:
+                sheets_retry(lambda: ws.batch_clear([f"E{last_row + 1}:K{LIMIT_ROW}"]), "잔여 행 정리")
             print(f"✅ 안전 업데이트 완료! {len(data_to_write)}행 반영.")
 
             # 💡 GitHub 자체 스케줄(schedule)은 지연되어 8~9시에 걸릴 수 있으므로 슬랙 발송 제외 (cron-job.org/수동 실행만 발송)
@@ -664,7 +682,8 @@ def main():
                 print(f"ℹ️ 슬랙 생략 ({now_kst.hour}시 / 실행 방식: {os.environ.get('GITHUB_EVENT_NAME', 'unknown')})")
 
     except Exception as e:
-        send_slack_message(f"❌ 대시보드 업데이트 실패\n에러: {e}")
+        print(f"❌ 시트 업데이트 실패: {e}")
+        send_slack_message(f"❌ 대시보드 업데이트 실패 (재시도 후에도 실패)\n에러: {e}")
 
 if __name__ == "__main__":
     main()
