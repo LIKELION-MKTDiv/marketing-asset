@@ -80,6 +80,37 @@ def sheets_retry(fn, label, max_retry=5):
                 continue
             raise
 
+def api_get_json(url, label, params=None, headers=None, max_retry=5):
+    # 💡 매체 API 일시 오류 시 대기 후 재시도: 10s → 20s → 40s → 80s
+    #    네트워크 오류·HTTP 429/5xx·매체가 돌려준 에러 응답을 모두 실패로 판단
+    last_err = None
+    for attempt in range(1, max_retry + 1):
+        try:
+            r = requests.get(url, params=params, headers=headers, timeout=60)
+            if r.status_code == 429 or r.status_code >= 500:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            data = r.json()
+            if "error" in data:  # 메타 에러 응답
+                err = data["error"]
+                code = err.get("code")
+                msg = f"{err.get('message')} (code={code})"
+                # 토큰 만료(190)·권한 오류 등 재시도해도 안 되는 오류는 즉시 중단
+                if not (err.get("is_transient") or code in (1, 2, 4, 17, 341)):
+                    raise PermissionError(msg)
+                raise RuntimeError(msg)
+            if "code" in data and data.get("code") != 0:  # 틱톡 에러 응답
+                raise RuntimeError(f"{data.get('message')} (code={data.get('code')})")
+            return data
+        except PermissionError:
+            raise
+        except Exception as e:
+            last_err = e
+            if attempt < max_retry:
+                wait = 5 * (2 ** attempt)
+                print(f"⚠️ {label} 실패({e}) → {wait}초 후 재시도 {attempt}/{max_retry - 1}")
+                time.sleep(wait)
+    raise RuntimeError(f"재시도 {max_retry - 1}회 후에도 실패: {last_err}")
+
 # ==========================================
 # 2. 매체별 수집 함수
 # ==========================================
@@ -488,7 +519,7 @@ def fetch_meta():
     try:
         url = f"https://graph.facebook.com/{KEYS['META']['API_VER']}/{KEYS['META']['AD_ACCOUNT_ID']}/insights"
         params = {"access_token": KEYS["META"]["TOKEN"], "level": "ad", "time_increment": 1, "time_range": json.dumps({"since": SINCE.replace("/","-"), "until": UNTIL.replace("/","-")}), "fields": "date_start,campaign_name,adset_name,ad_name,impressions,clicks,spend", "limit": 5000}
-        r = requests.get(url, params=params).json()
+        r = api_get_json(url, "메타 API", params=params)
         data = []
         for x in r.get("data", []):
             camp_name, ad_name = x.get("campaign_name", ""), x.get("ad_name", "")
@@ -497,8 +528,12 @@ def fetch_meta():
             data.append([x["date_start"].replace("-","/"), camp_name, x.get("adset_name", ""), ad_name, int(x.get("impressions", 0)), int(x.get("clicks", 0)), float(x.get("spend", 0))])
 
         df = pd.DataFrame(data, columns=["날짜","캠페인","그룹","콘텐츠","노출","클릭","비용"])
+        print(f"✅ 메타 수집 완료: {len(df)}행")
         return df
-    except: return pd.DataFrame()
+    except Exception as e:
+        print(f"❌ 메타 수집 실패: {e}")
+        send_slack_message(f"❌ 메타 Ads 수집 실패\n에러: {e}")
+        return pd.DataFrame()
 
 def fetch_tiktok():
     print(f"🚀 틱톡 Ads 수집 및 소재명 매핑 중... ({SINCE} ~ {UNTIL})")
@@ -508,7 +543,7 @@ def fetch_tiktok():
 
         map_url = "https://business-api.tiktok.com/open_api/v1.3/ad/get/"
         map_params = {"advertiser_id": adv_id, "page_size": 1000, "fields": json.dumps(["ad_id", "ad_name", "campaign_name", "adgroup_name"])}
-        map_res = requests.get(map_url, headers=headers, params=map_params).json()
+        map_res = api_get_json(map_url, "틱톡 소재 목록 API", params=map_params, headers=headers)
 
         ad_map = {}
         for item in map_res.get("data", {}).get("list", []):
@@ -517,7 +552,7 @@ def fetch_tiktok():
 
         report_url = "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/"
         report_params = {"advertiser_id": adv_id, "report_type": "BASIC", "data_level": "AUCTION_AD", "dimensions": json.dumps(["ad_id", "stat_time_day"]), "metrics": json.dumps(["spend", "impressions", "clicks"]), "start_date": SINCE.replace("/","-"), "end_date": UNTIL.replace("/","-"), "page_size": 1000}
-        r = requests.get(report_url, headers=headers, params=report_params).json()
+        r = api_get_json(report_url, "틱톡 리포트 API", params=report_params, headers=headers)
 
         rows = []
         for item in r.get("data", {}).get("list", []):
@@ -538,8 +573,12 @@ def fetch_tiktok():
             rows.append([clean_date, names["campaign_name"], names["adgroup_name"], names["ad_name"], impressions, int(m.get("clicks", 0)), float(m.get("spend", 0))])
 
         df = pd.DataFrame(rows, columns=["날짜", "캠페인", "그룹", "콘텐츠", "노출", "클릭", "비용"])
+        print(f"✅ 틱톡 수집 완료: {len(df)}행")
         return df
-    except: return pd.DataFrame()
+    except Exception as e:
+        print(f"❌ 틱톡 수집 실패: {e}")
+        send_slack_message(f"❌ 틱톡 Ads 수집 실패\n에러: {e}")
+        return pd.DataFrame()
 
 def fetch_kakao():
     print(f"🚀 카카오모먼트 수집 중 (디스플레이+비즈보드만)... ({SINCE} ~ {UNTIL})")
