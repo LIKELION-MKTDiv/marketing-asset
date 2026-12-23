@@ -1,0 +1,68 @@
+name: Meta Creative Thumbnails (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  thumbs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages
+        run: pip install requests pillow
+      - name: Fetch ad thumbnails
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          META_AD_ACCOUNT_ID: ${{ secrets.META_AD_ACCOUNT_ID }}
+        run: |
+          python - <<'PY'
+          import os, json, base64, io
+          import requests
+          from PIL import Image
+          TOKEN = os.environ["META_TOKEN"]
+          ACC = os.environ["META_AD_ACCOUNT_ID"]
+          base = "https://graph.facebook.com/v19.0"
+          ads = []
+          url = base + "/" + ACC + "/ads"
+          params = {"access_token": TOKEN, "fields": "name,creative{image_url,thumbnail_url}", "limit": 200}
+          while url:
+              r = requests.get(url, params=params, timeout=60)
+              r.raise_for_status()
+              j = r.json()
+              ads += j.get("data", [])
+              url = (j.get("paging") or {}).get("next")
+              params = None
+          out = {}
+          miss = 0
+          for ad in ads:
+              name = ad.get("name")
+              cr = ad.get("creative") or {}
+              src = cr.get("image_url") or cr.get("thumbnail_url")
+              if not name or not src:
+                  miss += 1
+                  continue
+              try:
+                  ir = requests.get(src, timeout=60)
+                  ir.raise_for_status()
+                  im = Image.open(io.BytesIO(ir.content)).convert("RGB")
+                  im.thumbnail((200, 200))
+                  buf = io.BytesIO()
+                  im.save(buf, "JPEG", quality=65)
+                  out[name] = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+              except Exception:
+                  miss += 1
+          with open("thumbs.json", "w", encoding="utf-8") as f:
+              json.dump(out, f, ensure_ascii=False)
+          print("ads", len(ads), "saved", len(out), "missing", miss)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meta-thumbs
+          path: thumbs.json
+          retention-days: 3
