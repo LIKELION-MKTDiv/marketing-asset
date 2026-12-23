@@ -1,0 +1,61 @@
+# [2027 운영] 매체 데이터 BigQuery 적재 워크플로
+# 저장 위치(예정): marketing-asset/.github/workflows/media_bq_2027.yml
+# 실행 폴더: campaign_data_update
+# 상태: 초안. 저장소에 아직 올리지 않음. 사용자 확인 후 push.
+# 스크립트: campaign_data_update/main_bq_2027.py (이 폴더의 main_bq_2027.py)
+# 시크릿: BQ_SERVICE_ACCOUNT_JSON (2027 전용 서비스 계정 키, 저장소 시크릿으로 새로 등록 필요)
+
+name: "[2027] Media Data to BigQuery"
+
+on:
+  workflow_dispatch:              # 수동 실행
+  schedule:
+    # 하루 4회, 한국 시간 기준 (GitHub cron은 UTC)
+    - cron: '0 17 * * *'          # KST 02:00
+    - cron: '0 23 * * *'          # KST 08:00
+    - cron: '0 5 * * *'           # KST 14:00
+    - cron: '0 11 * * *'          # KST 20:00
+
+jobs:
+  load-bq-2027:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: campaign_data_update
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install google-cloud-bigquery pyarrow db-dtypes
+
+      - name: Run BigQuery load (2027)
+        env:
+          NAVER_CUSTOMER_ID: ${{ secrets.NAVER_CUSTOMER_ID }}
+          NAVER_API_KEY: ${{ secrets.NAVER_API_KEY }}
+          NAVER_SECRET: ${{ secrets.NAVER_SECRET }}
+          GOOGLE_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_DEVELOPER_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          GOOGLE_LOGIN_CUSTOMER_ID: ${{ secrets.GOOGLE_LOGIN_CUSTOMER_ID }}
+          GOOGLE_CUSTOMER_ID: ${{ secrets.GOOGLE_CUSTOMER_ID }}
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          META_AD_ACCOUNT_ID: ${{ secrets.META_AD_ACCOUNT_ID }}
+          META_API_VER: ${{ secrets.META_API_VER }}
+          TIKTOK_TOKEN: ${{ secrets.TIKTOK_TOKEN }}
+          TIKTOK_AD_ACCOUNT_ID: ${{ secrets.TIKTOK_AD_ACCOUNT_ID }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          # BigQuery 적재 전용 키 (2027 서비스 계정). 시트 쓰기용 GOOGLE_SERVICE_ACCOUNT_JSON은 쓰지 않음
+          BQ_SERVICE_ACCOUNT_JSON: ${{ secrets.BQ_SERVICE_ACCOUNT_JSON }}
+          # 카카오: ENABLE_KAKAO = False 유지 (대행사 운영)
+          KAKAO_BUSINESS_TOKEN: ${{ secrets.KAKAO_BUSINESS_TOKEN }}
+          KAKAO_AD_ACCOUNT_ID: ${{ secrets.KAKAO_AD_ACCOUNT_ID }}
+        run: python main_bq_2027.py
