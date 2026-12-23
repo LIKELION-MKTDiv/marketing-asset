@@ -31,31 +31,38 @@ jobs:
           WANT = set(["ad01_i_object_all_open","ad02_i_ai_all_project","ad02_i_object_all_internship","ad03_i_ai_all_perk","ad03_i_object_all_career","ad04_i_object_all_perk","ad04_i_object_mj_quick","ad04_i_text_mj_curriculum","ad05_i_object_mj_careerchanger","ad05_i_object_mj_project","ad05_i_text_all_competency","ad06_i_text_all_competency","ad06_i_text_mj_curriculum","ad06_v_student_mj_review_ex","ad07_i_text_all_competency","ad07_v_organic_mj_review_ex","ad09_i_text_all_competency","ad09_i_text_all_success","ad10_i_ai_all_competency","ad11_i_object_mj_jobcare","ad11_i_text_all_internship","ad11_v_text_all_curriculum","ad12_i_text_all_last","ad12_i_text_mj_perk","ad12_slide_text_all_careerchanger","ad12_v_text_all_careerchanger","ad13_i_ai_all_competency","ad13_i_object_all_last","ad13_i_object_all_perk","ad13_i_text_all_workskill","ad13_v_text_all_curriculum","ad14_i_ai_all_competency","ad14_i_object_all_perk","ad14_i_object_all_summary","ad14_i_text_all_workskill","ad14_i_text_mj_earlyclosing","ad15_i_human_all_mentor","ad15_i_object_all_jobcare","ad15_i_object_mj_success","ad15_i_text_all_workskill","ad15_i_text_mj_curriculum","ad16_i_human_all_mentor","ad16_i_human_all_workskill","ad16_i_object_all_quick","ad16_i_object_all_success","ad16_i_text_mj_success","ad17_i_human_mj_competency","ad17_i_text_all_competency","ad17_i_text_all_project","ad17_i_text_all_success","ad17_i_text_all_workskill","ad18_i_object_all_competency","ad18_i_object_all_project","ad18_i_object_mj_competency","ad18_i_text_all_resolution","ad18_v_text_all_quick","ad19_i_object_all_competency","ad19_i_object_all_last","ad19_i_text_all_compare","ad19_v_student_all_review","ad20_i_object_all_curriculum","ad20_i_text_all_summary","ad20_i_text_multi_newyear","ad20_v_text_all_quick","ad21_a_v_student_all_review","ad21_b_v_student_all_review","ad21_i_object_all_curriculum","ad21_i_text_all_summary","ad21_i_text_data_levelup","ad22_i_object_all_curriculum","ad22_i_object_all_earlyclosing","ad22_i_text_all_summary","ad22_v_im_data_career","ad23_i_object_all_earlyclosing","ad23_i_object_all_project","ad23_i_text_all_summary","ad23_v_im_data_online","ad24_i_text_all_careerchanger","ad25_i_object_all_heritage","ad25_i_object_all_instructor","ad25_i_text_all_summary","ad26_i_object_all_competency","ad26_i_text_all_summary","ad27_i_object_all_competency","ad27_i_text_all_summary","ad28_i_object_all_competency","ad28_i_text_all_summary","ad28_v_text_all_project","ad29_i_text_all_summary","ad29_v_human_all_summary","ad30_i_ai_mj_jobcare","ad30_i_object_all_jobcare","ad30_i_text_all_summary","ad31_i_object_all_jobcare","ad31_i_text_all_summary","ad32_i_human_all_competency","ad32_i_text_all_summary","ad33_i_text_all_summary","ad34_i_text_all_summary","ad35_i_text_all_summary","ad35_v_human_nm_nonmajor","ad36_i_text_all_summary","ad36_v_object_all_curriculum","ad37_i_object_all_career","ad37_v_human_nm_nonmajor","ad37_v_object_all_curriculum","ad38_i_object_all_career","ad38_v_interview_all_competency","ad38_v_text_all_summary","ad39_i_object_all_career","ad39_i_text_all_success","ad39_v_interview_all_competency","ad40_i_object_all_career","ad40_i_object_all_success","ad40_v_interview_all_competency","ad41_i_object_all_career","ad41_i_object_mj_jobcare","ad42_i_object_all_career","ad42_i_text_all_summary","ad42_v_student_all_success","ad43_i_object_all_heritage","ad43_i_text_all_summary","ad44_i_object_all_last","ad44_i_text_all_summary","ad45_i_text_all_dday","ad45_i_text_mj_curriculum","ad46_i_object_all_jobcare","ad46_i_text_all_summary","ad47_i_object_all_summary","ad47_i_text_all_success","ad47_i_text_all_summary","ad48_i_object_all_summary","ad48_i_text_all_summary","ad49_i_text_all_curriculum","ad49_i_text_all_summary","ad50_i_ai_all_dday","ad50_i_text_all_jobcare","ad51_i_object_all_competency","ad51_i_text_all_dday","ad52_i_object_all_dday","ad52_i_text_all_competency","ad53_i_object_all_dday","ad53_i_object_mj_competency","ad54_i_object_all_project","ad55_i_object_all_curriculum","ad56_i_object_all_jobcare","ad57_i_object_all_dday","ad58_i_object_all_concept","ad64_i_text_all_heritage","ad65_i_text_all_jobcare","ad69_i_text_all_summary","ad70_i_object_mj_major","ad70_v_human_all_summary","ad71_i_text_all_perk","ad71_slide_object_all_bootcamp","ad81_i_object_all_dday","ad83_i_object_all_career","ad84_i_object_all_project","ad85_i_object_all_last","ad86_i_object_all_perk","ad87_i_object_all_perk","ad89_i_object_all_concept","ad90_i_object_all_concept","ad91_slide_object_all_summary","ad92_v_im_nm_nonmajor","ad94_i_text_all_major","ad95_i_text_all_major","ad96_i_text_all_major","ad97_i_text_all_major","ad98_i_text_all_project"])
           base = "https://graph.facebook.com/v19.0"
           def get(u, p=None):
+              last = None
               for i in range(4):
                   r = requests.get(u, params=p, timeout=60)
-                  if r.status_code < 500:
-                      r.raise_for_status()
-                      return r
-                  time.sleep(5 * (i + 1))
-              r.raise_for_status()
-              return r
-          ads = []
+                  if r.status_code == 200:
+                      return r.json()
+                  last = r.status_code
+                  print("retry", r.status_code, r.text[:160].replace(TOKEN, "***"), flush=True)
+                  time.sleep(4 * (i + 1))
+              return None
+          ids = {}
           url = base + "/" + ACC + "/ads"
-          params = {"access_token": TOKEN, "fields": "name,creative{image_url,thumbnail_url}", "limit": 100}
+          params = {"access_token": TOKEN, "fields": "name,id", "limit": 500}
+          seen = 0
           while url:
-              j = get(url, params).json()
-              ads += j.get("data", [])
+              j = get(url, params) or {}
+              for ad in j.get("data", []):
+                  seen += 1
+                  nm = ad.get("name")
+                  if nm in WANT and nm not in ids:
+                      ids[nm] = ad.get("id")
               url = (j.get("paging") or {}).get("next")
               params = None
-          todo = {}
-          for ad in ads:
-              name = ad.get("name")
-              if name in WANT and name not in todo:
-                  cr = ad.get("creative") or {}
-                  src = cr.get("image_url") or cr.get("thumbnail_url")
-                  if src:
-                      todo[name] = src
-          print("ads", len(ads), "wanted", len(WANT), "with image", len(todo), flush=True)
+          print("ads listed", seen, "matched names", len(ids), "of", len(WANT), flush=True)
+          def src_of(item):
+              nm, aid = item
+              j = get(base + "/" + str(aid), {"access_token": TOKEN, "fields": "creative{image_url,thumbnail_url}"}) or {}
+              cr = j.get("creative") or {}
+              return nm, (cr.get("image_url") or cr.get("thumbnail_url"))
+          with ThreadPoolExecutor(max_workers=6) as ex:
+              srcs = list(ex.map(src_of, list(ids.items())))
+          srcs = [(n, s) for n, s in srcs if s]
+          print("with image", len(srcs), flush=True)
           def make(item):
               name, src = item
               try:
@@ -70,14 +77,12 @@ jobs:
                   return name, None
           out = {}
           with ThreadPoolExecutor(max_workers=8) as ex:
-              for n, (name, data) in enumerate(ex.map(make, list(todo.items()))):
+              for name, data in ex.map(make, srcs):
                   if data:
                       out[name] = data
-                  if n % 20 == 0:
-                      print("progress", n, flush=True)
           with open("thumbs.json", "w", encoding="utf-8") as f:
               json.dump(out, f, ensure_ascii=False)
-          print("saved", len(out), "of", len(todo), flush=True)
+          print("saved", len(out), "of", len(srcs), flush=True)
           PY
       - uses: actions/upload-artifact@v4
         with:
