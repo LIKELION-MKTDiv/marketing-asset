@@ -473,7 +473,17 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
       '<div class="row"><button class="btn" data-act="selRec">모집 중만 선택</button><button class="btn ghost" data-act="selNone">전체 해제</button><button class="btn ghost" data-act="selAll">전체 선택</button><a class="btn primary" href="#/summary">선택한 과정 현황 보기 →</a></div></section>' +
       '<section class="card"><div class="card-h"><h2>지금 모집 중 (' + rec.length + ')</h2><span class="hint">기준일 ' + today + '</span></div><div class="chips">' + (rec.map(chip).join('') || '<div class="empty">오늘 모집 중인 과정이 없습니다.</div>') + '</div></section>' +
       '<section class="card"><div class="card-h"><h2>과정별 선택</h2><input class="search" id="q" placeholder="과정 또는 과정 검색 (예: CLD, 10기)" value="' + esc(qVal) + '"></div><div class="groups">' + groups + '</div>' +
-      '<div class="notice">과정 구분: BEJV는 backendj, CLD는 cld, AINLP는 aiplus_nlp 과정입니다. 기타에는 성장 과정, kna01, HDC랩스, 2027KDT 등이 들어갑니다. 모집 기간은 과정 목표 데이터 기준이며, 오늘 날짜가 기간 안에 있으면 모집 중으로 표시합니다. 그룹 "전체 선택"은 검색으로 보이는 과정만 대상으로 합니다.</div></section>';
+      '<div class="notice">과정 구분: BEJV는 backendj, CLD는 cld, AINLP는 aiplus_nlp 과정입니다. 기타에는 성장 과정, kna01, HDC랩스, 2027KDT 등이 들어갑니다. 모집 기간은 과정 목표 데이터 기준이며, 오늘 날짜가 기간 안에 있으면 모집 중으로 표시합니다. 그룹 "전체 선택"은 검색으로 보이는 과정만 대상으로 합니다.</div></section>' + srcCard();
+  }
+  // 생성 시각(UTC ISO)을 한국 시간으로 표시
+  function kstStamp(s) { var d = new Date(s); return isNaN(d) ? String(s || '-') : new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' '); }
+  function srcCard() {
+    var S = D.sources || []; if (!S.length) return '';
+    var HOW = { api: 'BigQuery에 적재된 시각', ga4: 'BigQuery에 들어온 마지막 이벤트 시각', sheet: '시트 값이 바뀐 것을 확인한 시각' };
+    return '<section class="card"><div class="card-h"><h2>데이터 출처별 마지막 업데이트</h2><span class="hint">한국 시간 · 대시보드 생성 ' + esc(kstStamp(D.generatedAt)) + '</span></div>' +
+      '<div class="tbl" data-nocsv="1"><table><thead><tr><th class="l">데이터 출처</th><th>마지막 업데이트</th><th>데이터 최신 일자</th><th class="l">업데이트 시각 기준</th></tr></thead><tbody>' +
+      S.map(function (s) { return '<tr><td class="l name">' + esc(s.name) + '</td><td>' + (s.updated_at ? esc(s.updated_at) : '<span class="muted">다음 변경부터 표시</span>') + '</td><td>' + esc(s.data_to || '-') + '</td><td class="l muted">' + (HOW[s.kind] || '') + '</td></tr>'; }).join('') +
+      '</tbody></table></div><div class="notice">대시보드는 매일 09시, 13시, 18시에 모든 출처를 다시 읽습니다. 시트는 그때 이전 값과 비교하므로 실제 입력 시각보다 늦게 표시될 수 있습니다.</div></section>';
   }
 
   var liveOf = function (m) { if (!m || !m.start || !m.end) return '-'; if (today < m.start) return '예정'; if (today > m.end) return '종료'; if (today === m.end) return '오늘 종료'; return '진행 중'; };
@@ -1546,7 +1556,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
       pw = ''; if (input) input.value = '';
       DMAX = computeMax();
       G = { from: monthFirst(today), to: addD(today, -1), label: '이번 달' };
-      $('#asof').textContent = '데이터 기준 ' + String(D.generatedAt || '-').replace(/\s*\(.*\)\s*$/, '');
+      $('#asof').textContent = '데이터 기준 ' + kstStamp(D.generatedAt);
       $('#mode').textContent = '잠금 해제';
       $('#mode').classList.add('live');
       initSel();
@@ -1565,7 +1575,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     b.classList.toggle('on', DELTA_ON);
   });
   var enhanceTables = function () {
-    document.querySelectorAll('#app .tbl').forEach(function (w) {
+    document.querySelectorAll('#app .tbl:not([data-nocsv])').forEach(function (w) {
       if (w.previousElementSibling && w.previousElementSibling.classList.contains('csv-row')) return;
       var row = document.createElement('div'); row.className = 'csv-row';
       row.innerHTML = '<button type="button" class="unsort-btn">정렬 해제</button><button type="button" class="csv-btn">CSV 받기</button>';
