@@ -109,6 +109,7 @@ tbody tr:hover td{background:#fcfcfc}
 tbody tr:last-child td{border-bottom:0}
 .name{font-weight:600}
 .muted{color:var(--mute)}
+.rt table{font-size:12px}.rt th,.rt td{padding-left:8px;padding-right:8px}.rt td.l{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rt th,.rt td{white-space:nowrap}
 .ok{color:var(--ok);font-weight:700}
 .over{color:#c0601a;font-weight:700}
 .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--mute-soft);color:var(--sub);font-weight:600}
@@ -153,6 +154,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 .chgpop{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,calc(100vw - 32px));max-height:420px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:12px;z-index:50;text-align:left;color:var(--ink)}
 .chgacts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 .chgacts .btn{font-size:12px;padding:5px 10px}
+.chgcoh{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}.chgcoh .coh-tg{font-size:13px;margin:0}
 .chgh{font-size:11px;color:var(--sub);font-weight:600;margin:10px 0 4px}
 .chgrow{display:flex;align-items:center;gap:6px;margin:3px 0}
 .chgtick{flex:1;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;cursor:pointer;text-align:left;color:var(--ink)}
@@ -305,7 +307,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 (function () {
   var ROUTES = [['home', '홈'], ['summary', '현황'], ['funnel', '퍼널'], ['applicant', '지원자'], ['media-campaign', '매체'], ['media-content', '콘텐츠'], ['compare', '기간 비교']];
   var GORDER = { BEJV: 0, CLD: 1, AINLP: 2, '기타': 3 };
-  var D = null, sel = new Set(), qVal = '', mcQ = '', mtQ = '', CUR = null, COH_OPEN = { '2026': false, '2027': true };
+  var D = null, sel = new Set(), qVal = '', mcQ = '', mtQ = '', rtQ = '', RT_TYPE = '전체', CUR = null, COH_OPEN = { '2026': false, '2027': true };
   var G = {}, CMP = { mode: 'none' }, LOC = {}, PK = null;
   var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   var DMAX = today;
@@ -935,7 +937,7 @@ var DELTA_ON = false;
       var stv = P.reduce(function (n, r) { return r.ab === ag ? n + r.n : n; }, 0);
       return '<tr><td class="l">' + esc(ag) + '</td>' + ST1.map(function (x) { return cellP(P.reduce(function (n, r) { return r.ab === ag && r.s1 === x ? n + r.n : n; }, 0), stv); }).join('') + '<td>' + won(stv) + '</td></tr>';
     }).join('');
-    return pageHead('지원자', '지원 상태 · 일자별 추이 · 연령·성별·소속·내배카 분포(집계 값만 표시, 이름·이메일·연락처 등 식별 정보는 표시하지 않음) · 당일 제외') +
+    return pageHead('지원자', '지원 상태 · 일자별 추이 · 연령·성별·소속·내배카 분포 · 이름·이메일·연락처·자기소개서는 표시하지 않음 · 당일 제외') +
       '<div class="grid-21 kpi-wide"><section class="card">' + cardHead('app', '지원 상태', R) + '<div class="kpis k3">' + kpiHtml + '</div></section>' +
       trendCard(dd) + '</div>' +
       '<div class="grid-2"><section class="card"><div class="card-h"><h2>지원 CPA · CAC 추이</h2><span class="hint">일 비용 기준 · 오른쪽 축(원)</span></div>' +
@@ -954,7 +956,23 @@ var DELTA_ON = false;
       ST1.map(function (k) { return fstepRow(k, s1S[k] || 0, totBase); }).join('') + '</div></section>' +
       summaryGrid +
       '<section class="card"><div class="card-h"><h2>연령대 × 성별</h2><span class="hint">지원시작 기준 연령대 내 비중 · 지원완료(완료일 기준, 취소 제외)</span></div><div class="tbl"><table><thead><tr><th class="l">연령대</th><th>남</th><th>여</th><th>미분류</th><th>지원시작 합계</th><th>지원완료</th><th class="comp">지원완료율</th></tr></thead><tbody>' + cross + '</tbody></table></div></section>' +
-      '<section class="card"><div class="card-h"><h2>연령대 × 소속 상태</h2><span class="hint">상태1(t열) · 지원시작 기준 연령대 내 비중</span></div><div class="tbl"><table><thead><tr><th class="l">연령대</th>' + ST1.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '<th>지원시작 합계</th></tr></thead><tbody>' + crossS1 + '</tbody></table></div></section>';
+      '<section class="card"><div class="card-h"><h2>연령대 × 소속 상태</h2><span class="hint">상태1(t열) · 지원시작 기준 연령대 내 비중</span></div><div class="tbl"><table><thead><tr><th class="l">연령대</th>' + ST1.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '<th>지원시작 합계</th></tr></thead><tbody>' + crossS1 + '</tbody></table></div></section>' + routeCard(R);
+  }
+  // 지원자(user_id)별 유입 경로
+  function routeCard(R) {
+    var all = (D.applicantRoutes || []).filter(function (r) { return sel.has(r[0]) && r[1] && inR(r[1], R); });
+    var TY = ['전체', '과정 광고', 'CRM·브랜드 등', '광고 외 유입', '확인 불가', '매칭 안 됨'], nT = {}; all.forEach(function (r) { nT[r[11]] = (nT[r[11]] || 0) + 1; }); nT['전체'] = all.length;
+    var q = rtQ.trim().toLowerCase();
+    var f = all.filter(function (r) { return (RT_TYPE === '전체' || r[11] === RT_TYPE) && (!q || (r.join(' ') + ' ' + lbl(r[0])).toLowerCase().indexOf(q) >= 0); });
+    var MAX = 1000, td = function (v, l) { return '<td' + (l ? ' class="l" title="' + esc(v || '') + '"' : '') + '>' + (v ? esc(v) : '<span class="muted">-</span>') + '</td>'; };
+    var tr = f.slice(0, MAX).map(function (r) {
+      return '<tr>' + td(lbl(r[0]), true) + td(r[1]) + td(r[2]) + td(r[3]) + td(r[4]) + td(r[5]) + td(r[6]) + td(r[7]) + td(r[8]) + td(r[9]) +
+        '<td class="comp">' + esc(r[11]) + '</td>' + td(r[12], true) + td(r[13], true) + td(r[14], true) + td(r[15], true) + td(r[16], true) + td(r[17], true) + td(r[10], true) + '</tr>';
+    }).join('');
+    return '<section class="card" id="routes"><div class="card-h"><h2>지원자별 유입 경로</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + ' · 지원시작일 기준 · ' + won(f.length) + '건</span><input class="search" id="rtq" placeholder="user_id·캠페인·소재 검색" value="' + esc(rtQ) + '"></div></div>' +
+      '<div class="row" style="margin-bottom:10px">' + TY.filter(function (x) { return x === '전체' || nT[x]; }).map(function (x) { return '<button type="button" class="btn' + (RT_TYPE === x ? ' primary' : ' ghost') + '" data-act="rtType" data-c="' + x + '">' + x + ' ' + won(nT[x] || 0) + '</button>'; }).join('') + '</div>' +
+      (f.length ? '<div class="tbl rt" style="max-height:620px"><table><thead><tr><th class="l">과정</th><th>지원시작일</th><th>지원완료일</th><th>user_id</th><th>나이</th><th>성별</th><th>지원상태</th><th>합불상태</th><th>내배카</th><th>소속상태</th><th class="comp">유입 구분</th><th class="l">지원시작 캠페인</th><th class="l">지원시작 그룹</th><th class="l">지원시작 소재</th><th class="l">첫유입 캠페인</th><th class="l">첫유입 그룹</th><th class="l">첫유입 소재</th><th class="l">취소 사유</th></tr></thead><tbody>' + tr + '</tbody></table></div>' : '<div class="empty">조건에 맞는 지원자가 없습니다.</div>') +
+      '<div class="notice">' + (f.length > MAX ? '최근 ' + won(MAX) + '건만 표시합니다. 검색이나 기간으로 좁혀 보세요. ' : '') + '지원시작 캠페인은 해당 과정의 지원페이지를 처음 조회한 세션 기준, 첫유입은 그 user_id의 최초 획득 캠페인 중 kdt 캠페인만 표시합니다(기존 구글 시트와 같은 정의). user_id와 과정을 묶어 1건으로 봅니다. 테스트 지원은 제외합니다.</div></section>';
   }
 
   function renderCompare() {
@@ -1220,18 +1238,23 @@ var DELTA_ON = false;
       while (el.scrollWidth > el.clientWidth + 1 && fs > 12) { fs -= 1; el.style.fontSize = fs + 'px'; }
     });
   }
-  var CHG = { open: false, q: '', prev: null };
+  var CHG = { open: false, q: '', prev: null, coh: { '2026': false, '2027': true } };
   var chgPanel = function () {
     var q = CHG.q.trim().toLowerCase();
     var all = allClasses();
-    var body = ['BEJV', 'CLD', 'AINLP', '기타'].map(function (g) {
-      var list = all.filter(function (c) { return grp(c) === g && (!q || lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
+    var famOf = function (coh) { return ['BEJV', 'CLD', 'AINLP', 'ACLD', 'RSW', '기타'].map(function (g) {
+      var list = all.filter(function (c) { return cohOf(c) === coh && grp(c) === g && (!q || lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
       if (!list.length) return '';
       return '<div class="chgh">' + g + ' (' + list.length + ')</div>' + list.map(function (c) {
         var on = sel.has(c);
         return '<div class="chgrow"><button type="button" class="chgtick' + (on ? ' on' : '') + '" data-act="tog" data-c="' + esc(c) + '"><span class="chgbox">' + (on ? '✓' : '') + '</span><b>' + esc(lbl(c)) + '</b><span class="chgst">' + statusOf(c) + '</span></button>' +
           '<button type="button" class="chgonly" data-act="chgOnly" data-c="' + esc(c) + '">이것만</button></div>';
       }).join('');
+    }).join(''); };
+    var body = ['2026', '2027'].map(function (coh) {
+      var inner = famOf(coh); if (!inner) return '';
+      var mine = all.filter(function (c) { return cohOf(c) === coh; }), on = mine.filter(function (c) { return sel.has(c); }).length, open = CHG.coh[coh] || !!q;
+      return '<div class="chgcoh"><button type="button" class="coh-tg" aria-expanded="' + open + '" data-act="chgCoh" data-c="' + coh + '"><span class="chev">▼</span>' + coh + ' 과정 <span class="cnt">(' + mine.length + '개' + (on ? ' · ' + on + '개 선택됨' : '') + ')</span></button>' + (open ? inner : '') + '</div>';
     }).join('');
     return '<div class="chgpop" role="dialog" aria-label="과정 선택">' +
       '<input type="search" id="chgq" class="search" style="width:100%;box-sizing:border-box;margin-bottom:8px" placeholder="과정 또는 과정 검색" value="' + esc(CHG.q) + '">' +
@@ -1272,6 +1295,8 @@ var DELTA_ON = false;
     var t = e.target.closest('[data-act]'); if (t) {
       var a = t.getAttribute('data-act');
       if (a === 'chgOpen') { CHG.open = !CHG.open; render(); return; }
+      if (a === 'chgCoh') { var cg = t.getAttribute('data-c'); CHG.coh[cg] = !CHG.coh[cg]; render(); return; }
+      if (a === 'rtType') { RT_TYPE = t.getAttribute('data-c'); var yr = window.scrollY; render(); window.scrollTo(0, yr); return; }
       if (a === 'chgOnly') { CHG.prev = Array.from(sel); setSel([t.getAttribute('data-c')]); return; }
       if (a === 'chgPrev') { if (CHG.prev) { var pv = CHG.prev; CHG.prev = Array.from(sel); setSel(pv); } return; }
       if (a === 'mcPick') { var pc = t.getAttribute('data-c'); MC_PICK = MC_PICK === pc ? null : pc; render(); return; }
@@ -1342,6 +1367,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     if (e.target.id === 'q') { qVal = e.target.value; render(); }
     if (e.target.id === 'chgq') { CHG.q = e.target.value; render(); }
     else if (e.target.id === 'mcq') { mcQ = e.target.value; render(); }
+    else if (e.target.id === 'rtq') { rtQ = e.target.value; render(); }
     else if (e.target.id === 'mtq') { mtQ = e.target.value; render(); }
   });
 
