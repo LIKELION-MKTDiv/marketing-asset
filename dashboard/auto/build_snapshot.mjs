@@ -323,7 +323,7 @@ async function postSlack(text) {
 function buildSuccessMessage(report, d) {
   // 12/23 초안 기준 문구
   return [
-    '[마케팅 대시보드 업데이트 알림] 안녕하세요, 마케팅 대시보드 API 매체 데이터 업데이트 완료되었습니다. 오류 발생 시 말씀 부탁드립니다. (@최예림) 좋은 하루 되세요! :sunny:',
+    '[마케팅 대시보드 업데이트 알림] 안녕하세요, 마케팅 대시보드 API 매체 데이터 업데이트 완료되었습니다. 오류 발생 시 말씀 부탁드립니다. (<@U08SZTAKC5Q>) 좋은 하루 되세요! :sunny:',
     '',
     '• 성공여부: 정상 :white_check_mark: (API 매체 데이터 기준)',
     `• 완료시간: ${kstNow()}`,
