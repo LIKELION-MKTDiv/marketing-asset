@@ -1,19 +1,15 @@
 // 2027 마케팅 대시보드 데이터 빌드 (Node 20+, 외부 패키지 없음)
 //
-// 흐름
-//  1) 매체 데이터: 2026 운영 시트 [RAW] 매체 데이터 + BigQuery raw_media_api(시트에 없는 날짜만 보충)
-//  2) 캠페인 매핑: 2027 입력 시트 Index_캠페인&클래스&매체 (인덱스에 없는 캠페인은 제외)
-//  3) 과정 목록: 2027 입력 시트 Index_클래스별 목표 데이터 (인덱스 491행 이후 과정은 2027 과정)
-//  4) 나머지 섹션(지원자, GA4 등)은 지금 배포된 data.enc.json을 복호화해서 그대로 유지
-//  5) 암호화(DASHBOARD_PASSWORD) -> out/data.enc.json 생성
-//  6) --deploy 이면 Vercel에 배포 (정적 파일은 dashboard 폴더 기준)
+// 매 실행마다 원천을 새로 읽어서 전부 다시 만든다. 이전 배포본에서 이어받는 것은 imageKey와 7일보다 오래된 GA4 집계뿐이다.
+//  1) 매체 (2026-12-01 이후): 2027 시트 수기 탭 > 대행사 탭 > BigQuery raw_media_api. 같은 날짜, 캠페인이면 앞의 것만 사용
+//     매체 (2026-11-30 이전): BigQuery raw_media_2026 (고정 이력)
+//  2) 지원자, 프로필, 자소서 작성 여부, HRD넷 확정: 2027 시트 (개인정보는 집계 후 버림)
+//  3) GA4 캠페인 전환(utm 기준), 퍼널: BigQuery analytics 데이터세트
+//  4) 캠페인 매핑, 과정 목록: 2027 시트 인덱스 탭 (인덱스에 없는 캠페인은 제외하고 로그에 표시)
+//  5) 암호화 후 --deploy 이면 Vercel 배포
 //
-// 실행 예
-//  node build_snapshot.mjs --csv <폴더> --base-plain <snapshot.json> --out <폴더>   (로컬 검증, 복호화/배포 없음)
-//  node build_snapshot.mjs --out <폴더> [--deploy]                                   (GitHub Actions)
-//
-// 환경변수 (Actions에서만 필요)
-//  BQ_SERVICE_ACCOUNT_JSON, DASHBOARD_PASSWORD, VERCEL_TOKEN
+// 실행: node build_snapshot.mjs --out <폴더> [--deploy] [--notify]
+// 환경변수: BQ_SERVICE_ACCOUNT_JSON, DASHBOARD_PASSWORD, VERCEL_TOKEN, SLACK_WEBHOOK_URL
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -23,17 +19,21 @@ import { fileURLToPath } from 'node:url';
 const CFG = {
   gcpProject: 'ga4-bigquery-377201',
   bqLocation: 'asia-northeast3',
-  opsSheetId: '1Nqsc6xvHu-V1u7jyAgPvS1il0jIs9LK6cGRs4f98Qro',
   inputSheetId: '1DvwPl1b5A7RlbSCa_XZzCdI_WJi5ybDBK3_3n6DYbWc',
-  mediaTab: '[RAW] 매체 데이터',
-  indexTab: '[INDEX] 캠페인&클래스&매체',
-  targetTab: '[INDEX] 클래스 별 목표',
+  // 탭 이름이 바뀌어도 읽히도록 gid로 찾는다
+  gid: { index: 0, target: 1471919737, manual: 775594573, agency: 528275245, admin: 378981100 },
+  dataset: 'mkt_dashboard_test',
+  ga4Dataset: 'analytics_465855462',
+  mediaFrom: '2026-12-01',
+  ga4From: '2026-11-01',
+  ga4RefreshDays: 7,
+  ga4Version: 2,
+  maxBytesBilled: 20e9,
   // 인덱스 시트에서 "2027 과정" 구분 행 이후는 2027 과정으로 본다 (문서 기준 491행)
   cohort2027StartRow: 491,
   liveDataUrl: 'https://likelion-mkt-dashboard.vercel.app/data.enc.json',
   vercelProject: 'likelion-mkt-dashboard',
   vercelTeamSlug: 'master-8340',
-  rawFallbackFrom: '2025-12-01',
   iterations: 300000,
   // 안전장치: 전체 매체 비용이 이전 대비 이 비율 이상 변하면 배포하지 않는다
   maxCostChangeRatio: 0.15,
@@ -45,33 +45,14 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--deploy') o.deploy = true;
-    else if (a === '--csv') o.csvDir = argv[++i];
-    else if (a === '--base-plain') o.basePlain = argv[++i];
     else if (a === '--out') o.out = argv[++i];
     else if (a === '--notify') o.notify = true;
   }
   if (!o.out) throw new Error('--out 폴더가 필요합니다');
-  if (o.deploy && o.csvDir) throw new Error('--csv 모드에서는 --deploy를 쓸 수 없습니다');
   return o;
 }
 
 // ---------- 파싱 유틸 ----------
-function parseCsv(text) {
-  const rows = [];
-  let row = [], field = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) {
-      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
-      else field += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(field); field = ''; }
-    else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
-    else if (ch !== '\r') field += ch;
-  }
-  if (field.length || row.length) { row.push(field); rows.push(row); }
-  return rows;
-}
 const cell = (r, i) => (r && r[i] !== undefined && r[i] !== null ? String(r[i]).trim() : '');
 const isoDate = (s) => {
   const m = String(s || '').trim().match(/^(\d{4})[-\/. ]+(\d{1,2})[-\/. ]+(\d{1,2})/);
@@ -83,6 +64,10 @@ const num = (s) => {
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 };
+// 캠페인명 비교용: 앞뒤 공백, 특수 공백 정리
+const norm = (s) => String(s ?? '').replace(/[\s\u00a0]+/g, ' ').trim();
+const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const nn = (v) => (v === '' || v === undefined || v === null ? null : v);
 
 function agg(rows, keyFn, init, add) {
@@ -97,14 +82,12 @@ function agg(rows, keyFn, init, add) {
 }
 
 // ---------- 데이터 가공 ----------
-// mediaRows: 2026 시트 값 배열 (헤더 포함), indexRows: 인덱스 값 배열 (헤더 포함, 1행=index 0)
-// rawRows: BigQuery raw_media_api 객체 배열 {date, campaign, ad_group, content, impressions, clicks, cost}
 function buildIndex(indexRows) {
   const map = new Map(); // campaign -> {class, media, cohort}
   const firstRowOfClass = new Map(); // class -> 첫 행 번호(시트 기준)
   indexRows.slice(1).forEach((r, i) => {
     const row = i + 2;
-    const camp = cell(r, 1), cls = cell(r, 2), media = cell(r, 3);
+    const camp = norm(cell(r, 1)), cls = cell(r, 2), media = cell(r, 3);
     if (cls && !firstRowOfClass.has(cls)) firstRowOfClass.set(cls, row);
     if (!camp || map.has(camp)) return;
     map.set(camp, { class: cls, media });
@@ -116,30 +99,33 @@ function buildIndex(indexRows) {
   return { map, cohortOf, firstRowOfClass };
 }
 
-function buildMedia({ mediaRows, indexRows, rawRows }) {
+// 시트 탭 공통 열 순서: date, campaign, group, ad, impressions, clicks, cost
+function sheetMedia(rows, src) {
+  return rows.slice(1).map((r) => ({
+    src, date: isoDate(cell(r, 0)), campaign: norm(cell(r, 1)), ad_group: cell(r, 2), content: cell(r, 3),
+    impressions: num(cell(r, 4)) || 0, clicks: num(cell(r, 5)) || 0, cost: num(cell(r, 6)) || 0,
+  })).filter((r) => r.date && r.campaign);
+}
+function buildMedia({ historyRows, apiRows, manualRows, agencyRows, indexRows }) {
   const idx = buildIndex(indexRows);
-  // 1) 시트 행 (날짜 있는 행만)
-  const sheet = mediaRows.slice(1).map((r) => ({
-    date: isoDate(cell(r, 4)),
-    campaign: cell(r, 5),
-    ad_group: cell(r, 6),
-    content: cell(r, 7),
-    impressions: num(cell(r, 8)) || 0,
-    clicks: num(cell(r, 9)) || 0,
-    cost: num(cell(r, 10)) || 0,
-  })).filter((r) => r.date);
-  const sheetKeys = new Set(sheet.map((r) => r.date + '|' + r.campaign));
-  // 2) 시트에 없는 날짜/캠페인만 raw_media_api 보충
-  const fallback = (rawRows || []).filter(
-    (r) => r.date >= CFG.rawFallbackFrom && !sheetKeys.has(r.date + '|' + r.campaign)
-  );
-  const all = [...sheet, ...fallback];
-  // 3) 인덱스에 있는 캠페인만 집계 (미매핑 제외)
+  const key = (r) => r.date + '|' + r.campaign;
+  const live = (r) => r.date >= CFG.mediaFrom;
+  const manual = sheetMedia(manualRows, 'manual').filter(live);
+  const manualKeys = new Set(manual.map(key));
+  const agency = sheetMedia(agencyRows, 'agency').filter(live).filter((r) => !manualKeys.has(key(r)));
+  const agencyKeys = new Set(agency.map(key));
+  const api = apiRows.map((r) => ({ ...r, src: 'api', campaign: norm(r.campaign) }))
+    .filter(live).filter((r) => !manualKeys.has(key(r)) && !agencyKeys.has(key(r)));
+  const history = historyRows.map((r) => ({ ...r, src: 'history', campaign: norm(r.campaign) })).filter((r) => !live(r));
+  const all = [...history, ...manual, ...agency, ...api];
   const mapped = all.filter((r) => idx.map.has(r.campaign)).map((r) => {
     const m = idx.map.get(r.campaign);
     return { ...r, media: m.media, class: m.class };
   });
-  const excludedCost = all.filter((r) => !idx.map.has(r.campaign)).reduce((a, r) => a + r.cost, 0);
+  const unmapped = {};
+  all.filter((r) => live(r) && !idx.map.has(r.campaign)).forEach((r) => { unmapped[r.campaign] = (unmapped[r.campaign] || 0) + r.cost; });
+  const srcCost = {};
+  all.filter(live).forEach((r) => { srcCost[r.src] = (srcCost[r.src] || 0) + r.cost; });
 
   const mediaDaily = agg(mapped, (u) => [u.date, u.media, u.class].join('|'),
     (u) => ({ date: u.date, media: u.media, class: u.class, cost: 0, impressions: 0, clicks: 0 }),
@@ -153,7 +139,7 @@ function buildMedia({ mediaRows, indexRows, rawRows }) {
   const mediaContent = agg(mapped, (u) => [u.campaign, u.ad_group, u.content, u.media, u.class].join('|'),
     (u) => ({ media: u.media, class: u.class, campaign: u.campaign, ad_group: nn(u.ad_group), content: nn(u.content), cost: 0, impressions: 0, clicks: 0 }),
     (o, u) => { o.cost += u.cost; o.impressions += u.impressions; o.clicks += u.clicks; });
-  const mediaContentDaily = agg(mapped.filter((u) => u.date >= '2026-12-01'),
+  const mediaContentDaily = agg(mapped.filter((u) => u.date >= CFG.mediaFrom),
     (u) => [u.date, u.campaign, u.ad_group, u.content, u.media].join('|'),
     (u) => ({ media: u.media, date: u.date, campaign: u.campaign, ad_group: nn(u.ad_group), content: nn(u.content), cost: 0, imp: 0, clk: 0 }),
     (o, u) => { o.cost += u.cost; o.imp += u.impressions; o.clk += u.clicks; });
@@ -161,13 +147,12 @@ function buildMedia({ mediaRows, indexRows, rawRows }) {
   return {
     mediaDaily, mediaCampaign, mediaCampDaily, mediaContent, mediaContentDaily,
     stats: {
-      sheetRows: sheet.length,
-      fallbackRows: fallback.length,
-      mappedRows: mapped.length,
+      historyRows: history.length, manualRows: manual.length, agencyRows: agency.length, apiRows: api.length,
+      costBySource: srcCost,
       mappedCost: mapped.reduce((a, r) => a + r.cost, 0),
-      excludedCost,
+      unmappedCampaigns: unmapped,
       maxDate: mapped.reduce((m, r) => (r.date > m ? r.date : m), ''),
-      rowsByMedia: mapped.reduce((m, r) => { m[r.media] = (m[r.media] || 0) + 1; return m; }, {}),
+      apiMaxDate: api.reduce((m, r) => (r.date > m ? r.date : m), ''),
     },
     idx,
   };
@@ -196,6 +181,141 @@ function buildClasses({ targetRows, idx }) {
     });
   });
   return { classes: out, duplicates: dups };
+}
+
+// 지원자: 어드민 탭을 헤더 이름으로 읽고 집계값만 남긴다. 이메일은 테스트 판별에만, user_id는 중복 제거에만 쓴다.
+function buildApplicants(adminRows) {
+  const head = (adminRows[0] || []).map((h) => String(h).trim());
+  const col = (name) => { const i = head.indexOf(name); if (i < 0) throw new Error('어드민 탭에 열이 없습니다: ' + name); return i; };
+  const C = { cls: col('클래스'), start: col('최초작성일'), done: col('지원완료일'), pass: col('합불상태'), status: col('지원상태'),
+    cancel: col('지원취소 사유'), uid: col('user_id'), email: col('가입 이메일'), gender: col('성별'), naeka: col('내배카 보유'),
+    job: col('상태1'), essay: col('자기소개서 1'), age: col('나이') };
+  const rows = adminRows.slice(1).filter((r) => cell(r, C.cls)).map((r) => {
+    const cancel = cell(r, C.cancel), g = cell(r, C.gender).toLowerCase(), nk = cell(r, C.naeka).toUpperCase();
+    return {
+      cls: cell(r, C.cls), uid: cell(r, C.uid), start: isoDate(cell(r, C.start)), done: isoDate(cell(r, C.done)),
+      pass: cell(r, C.pass), status: cell(r, C.status), cancelled: cancel !== '',
+      test: /test|테스트/i.test(cancel) || /likelion/i.test(cell(r, C.email)),
+      gender: ['female', '여', '여성', 'f'].includes(g) ? '여' : ['male', '남', '남성', 'm'].includes(g) ? '남' : '미분류',
+      age: /^\d+$/.test(cell(r, C.age)) ? cell(r, C.age) : '미분류',
+      naekaRaw: nk, naeka: nk === 'YES' || nk === 'NO' ? nk : 'OTHER',
+      job: cell(r, C.job) || '미응답', filled: cell(r, C.essay) !== '',
+    };
+  });
+  const group = (list, keyOf) => {
+    const m = new Map();
+    for (const r of list) { const k = keyOf(r), s = JSON.stringify(k); let o = m.get(s); if (!o) { o = { k, users: new Set(), n: 0 }; m.set(s, o); } o.users.add(r.uid); o.n++; }
+    return [...m.values()];
+  };
+  const applicant = group(rows, (r) => [r.cls, r.start, r.done, r.pass, r.status, r.test, r.cancelled]).map(({ k, users }) => ({
+    class: k[0], start_date: k[1], complete_date: k[2], pass_status: k[3], apply_status: k[4], is_test: k[5], is_cancelled: k[6], n: users.size }));
+  const applicantProfile = group(rows, (r) => [r.cls, r.start, r.done, r.age, r.gender, r.naeka, r.test, r.cancelled, r.job])
+    .map(({ k, users }) => [...k.slice(0, 8), users.size, k[8]]);
+  const essayFlag = group(rows.filter((r) => r.start), (r) => [r.cls, r.start, r.test ? 1 : 0, r.filled ? 1 : 0, r.naekaRaw]).map(({ k, n }) => [...k, n]);
+  const real = rows.filter((r) => !r.test);
+  const starts = group(real.filter((r) => r.start && r.start >= CFG.mediaFrom), (r) => [r.cls, r.start]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
+  const dones = group(real.filter((r) => r.done && r.done >= CFG.mediaFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
+  const cancels = group(real.filter((r) => r.cancelled && r.done && r.done >= CFG.mediaFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
+  return { applicant, applicantProfile, essayFlag, starts, dones, cancels,
+    stats: { rows: rows.length, starts: starts.reduce((a, r) => a + r.n, 0), completes: dones.reduce((a, r) => a + r.n, 0),
+      maxStart: rows.reduce((m, r) => (r.start && r.start > m ? r.start : m), '') } };
+}
+
+function buildClassDaily(mediaDaily, ap) {
+  const m = new Map();
+  const at = (cls, date) => { const k = cls + '|' + date; if (!m.has(k)) m.set(k, { class: cls, date, cost: 0, impressions: 0, clicks: 0, apply_start: 0, apply_complete: 0, apply_cancelled: 0 }); return m.get(k); };
+  mediaDaily.filter((r) => r.date >= CFG.mediaFrom && r.class).forEach((r) => { const o = at(r.class, r.date); o.cost += r.cost; o.impressions += r.impressions; o.clicks += r.clicks; });
+  ap.starts.forEach((r) => { at(r.cls, r.date).apply_start += r.n; });
+  ap.dones.forEach((r) => { at(r.cls, r.date).apply_complete += r.n; });
+  ap.cancels.forEach((r) => { at(r.cls, r.date).apply_cancelled += r.n; });
+  return [...m.values()].sort((a, b) => (a.class < b.class ? -1 : a.class > b.class ? 1 : a.date < b.date ? -1 : 1));
+}
+
+function buildHrd(targetRows) {
+  const m = new Map();
+  targetRows.slice(1).forEach((r) => {
+    const cls = cell(r, 1); if (!cls) return;
+    const v = num(cell(r, 15));
+    m.set(cls, v === null ? (m.get(cls) ?? null) : (m.get(cls) || 0) + v);
+  });
+  return [...m.entries()];
+}
+
+// ---------- GA4 SQL ----------
+// 세션의 첫 utm 랜딩 1건에 그 세션의 지원 이벤트를 귀속한다 (세션당 랜딩 1행이라 중복 집계 없음). 건수는 이벤트 발생 수.
+function ga4Source(columns, from) {
+  const s = from.replace(/-/g, ''), t = `${CFG.gcpProject}.${CFG.ga4Dataset}`;
+  return `daily AS (SELECT DISTINCT _TABLE_SUFFIX AS ymd FROM \`${t}.events_*\` WHERE _TABLE_SUFFIX BETWEEN '${s}' AND '20991231'),
+ev AS (SELECT ${columns} FROM \`${t}.events_*\` WHERE _TABLE_SUFFIX BETWEEN '${s}' AND '20991231'
+  UNION ALL SELECT ${columns} FROM \`${t}.events_intraday_*\` WHERE _TABLE_SUFFIX BETWEEN '${s}' AND '20991231' AND _TABLE_SUFFIX NOT IN (SELECT ymd FROM daily))`;
+}
+function sqlGa4Campaign(from) {
+  const cols = `DATE(TIMESTAMP_MICROS(event_timestamp),'Asia/Seoul') AS d, event_name AS n, event_timestamp AS t, user_pseudo_id AS p,
+    (SELECT ep.value.int_value FROM UNNEST(event_params) ep WHERE ep.key='ga_session_id' LIMIT 1) AS sid,
+    (SELECT ep.value.string_value FROM UNNEST(event_params) ep WHERE ep.key='page_location' LIMIT 1) AS loc`;
+  return `WITH ${ga4Source(cols, from)},
+land AS (SELECT p, sid, d, loc FROM ev WHERE n='page_view' AND REGEXP_CONTAINS(LOWER(loc), r'[?&](utm_campaign|utm_source|utm_medium)=') QUALIFY ROW_NUMBER() OVER (PARTITION BY p, sid ORDER BY t, loc)=1),
+u AS (SELECT p, sid, d, REGEXP_REPLACE(IFNULL(REGEXP_EXTRACT(loc, r'(?i)[?&]utm_campaign=([^&#]*)'),'(none)'), r'(?i)%3b', ';') AS c, IFNULL(REGEXP_EXTRACT(loc, r'(?i)[?&]utm_term=([^&#]*)'),'(none)') AS term, IFNULL(REGEXP_EXTRACT(loc, r'(?i)[?&]utm_content=([^&#]*)'),'(none)') AS cont FROM land),
+lab AS (SELECT p, sid, d, SPLIT(c,';')[SAFE_OFFSET(0)] AS campaign, COALESCE(SPLIT(c,';')[SAFE_OFFSET(1)], term) AS ad_group, COALESCE(SPLIT(c,';')[SAFE_OFFSET(2)], cont) AS ad_content FROM u
+  WHERE LOWER(c) LIKE '%kdt%' AND (NOT REGEXP_CONTAINS(LOWER(c), r'kdtall_|likelionall_|brand|competitors') OR LOWER(c) LIKE 'kdtgm06_google_search_2606_new%' OR LOWER(c) LIKE 'kdtall_google_demandgen_mtp_clickmax_2609_new%')
+  AND NOT REGEXP_CONTAINS(LOWER(c), r'kakao_notice|kakao_talk|kakao_message|kakao_popup|kakao_url_share|bigin|push_content|push_sms|push_notitalk|push_friendtalk|push_mail|push_etc|banner_content|guidebook_popup|applystart|bootcamp_all|likelion_url_share|likelion_popup|likelion_aligo|likelion_push|hrdnet_url_share|prelive|channeltalk'))
+SELECT FORMAT_DATE('%F', lab.d) AS date, IF(campaign LIKE '%naver_search%', ad_group, campaign) AS campaign, ad_group, ad_content,
+  COUNTIF(n='kdt_apply_btn_click') AS btn, COUNTIF(n='kdt_apply_pageview') AS pv, COUNTIF(n='kdt_apply_next_btn_click') AS nxt,
+  COUNTIF(n='kdt_apply_write_start') AS wr, COUNTIF(n='kdt_apply_complete_pageview') AS cp
+FROM lab LEFT JOIN ev ON ev.p=lab.p AND ev.sid=lab.sid AND ev.d=lab.d AND STARTS_WITH(ev.n,'kdt_apply')
+WHERE lab.d >= DATE '${from}' GROUP BY 1,2,3,4
+HAVING btn + pv + nxt + wr + cp > 0`;
+}
+function sqlGa4Funnel(from) {
+  const cols = `DATE(TIMESTAMP_MICROS(event_timestamp),'Asia/Seoul') AS d, event_name AS n, user_pseudo_id AS p,
+    REGEXP_EXTRACT((SELECT ep.value.string_value FROM UNNEST(event_params) ep WHERE ep.key='page_location' LIMIT 1), r'https?://[^/]+(/[^?#]*)') AS path`;
+  return `WITH ${ga4Source(cols, from)}
+SELECT FORMAT_DATE('%F', d) AS date, IFNULL(REGEXP_EXTRACT(path, r'^/school/(kdt-[^/]+)'), '') AS cls,
+  CASE WHEN REGEXP_CONTAINS(path, r'^/school/kdt-[^/]+/?$') THEN 'detail' WHEN REGEXP_CONTAINS(path, r'^/school/kdt-[^/]+/kdt-apply') THEN 'apply_sub' ELSE 'other' END AS kind,
+  n, COUNT(*) AS events, COUNT(DISTINCT p) AS users
+FROM ev WHERE d >= DATE '${from}' AND n IN ('page_view','kdt_apply_btn_click','kdt_apply_pageview','kdt_apply_write_start','kdt_apply_next_btn_click','kdt_apply_complete_pageview')
+GROUP BY 1,2,3,4`;
+}
+// 이미 새 기준으로 만든 배포본이면 최근 며칠만 다시 조회하고, 아니면 전체 기간을 조회한다
+const ga4Start = (base, today) => (base.ga4Version === CFG.ga4Version ? addDays(today, -CFG.ga4RefreshDays) : CFG.ga4From);
+const mergeGa4 = (oldRows, newRows, from) => [...(from === CFG.ga4From ? [] : (oldRows || []).filter((r) => r[0] < from)), ...newRows]
+  .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+
+// ---------- 조립과 점검 ----------
+function assemble(src, base, today) {
+  const media = buildMedia(src);
+  const { classes, duplicates } = buildClasses({ targetRows: src.targetRows, idx: media.idx });
+  const ap = buildApplicants(src.adminRows);
+  const classDaily = buildClassDaily(media.mediaDaily, ap);
+  const ga4Campaign = mergeGa4(base.ga4Campaign, src.ga4CampaignRows, src.ga4From);
+  const ga4Funnel = mergeGa4(base.ga4Funnel, src.ga4FunnelRows, src.ga4From);
+  const sum = (arr, f) => arr.reduce((a, r) => a + (f(r) || 0), 0);
+  const maxOf = (arr) => arr.reduce((m, r) => (r[0] > m ? r[0] : m), '');
+  const costNew = sum(media.mediaDaily, (r) => r.cost), costBase = sum(base.mediaDaily || [], (r) => r.cost);
+  const change = costBase ? Math.abs(costNew - costBase) / costBase : 0;
+  const baseStarts = sum(base.classDaily || [], (r) => r.apply_start);
+  const report = {
+    generatedAt: new Date().toISOString(), media: media.stats, applicant: ap.stats,
+    ga4: { from: src.ga4From, maxDate: maxOf(ga4Campaign), btn: sum(ga4Campaign, (r) => r[4]), pv: sum(ga4Campaign, (r) => r[5]), complete: sum(ga4Campaign, (r) => r[8]), funnelRows: ga4Funnel.length },
+    classes: classes.length, duplicateClassRows: duplicates, mediaCostNew: costNew, mediaCostBase: costBase, mediaCostChangeRatio: Number(change.toFixed(4)),
+  };
+  const problems = [];
+  if (!classes.length) problems.push('과정 목록이 비어 있습니다');
+  if (!media.stats.historyRows) problems.push('2026 매체 이력이 비어 있습니다');
+  if (!media.stats.manualRows) problems.push('수기 매체 데이터가 비어 있습니다');
+  if (!media.stats.agencyRows) problems.push('대행사 매체 데이터가 비어 있습니다');
+  if (media.stats.apiMaxDate < addDays(today, -2)) problems.push('API 매체 데이터가 ' + (media.stats.apiMaxDate || '없음') + '에서 멈춰 있습니다');
+  if (report.ga4.maxDate < addDays(today, -2)) problems.push('GA4 데이터가 ' + (report.ga4.maxDate || '없음') + '에서 멈춰 있습니다');
+  if (ap.stats.starts < baseStarts * 0.9) problems.push(`지원시작이 ${baseStarts}건에서 ${ap.stats.starts}건으로 줄었습니다`);
+  if (change > CFG.maxCostChangeRatio) problems.push(`매체 비용 변화가 ${(change * 100).toFixed(1)}%로 기준(${CFG.maxCostChangeRatio * 100}%)을 넘습니다`);
+  const next = {
+    ...base, generatedAt: report.generatedAt, classes, classDaily,
+    mediaDaily: media.mediaDaily, mediaCampaign: media.mediaCampaign, mediaCampDaily: media.mediaCampDaily,
+    mediaContent: media.mediaContent, mediaContentDaily: media.mediaContentDaily,
+    applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, hrdConfirmed: buildHrd(src.targetRows),
+    ga4Campaign, ga4Funnel, ga4FirstApply: [], ga4Version: CFG.ga4Version,
+  };
+  return { next, report, problems };
 }
 
 // ---------- 암호화 (encrypt_local.html과 같은 형식) ----------
@@ -244,35 +364,52 @@ async function sheetValues(token, sheetId, range) {
   if (!res.ok) throw new Error('시트 읽기 실패: ' + range + ' ' + res.status);
   return (await res.json()).values || [];
 }
-async function bqRawMedia(token, fromDate) {
-  const sql = `SELECT FORMAT_DATE('%F', date) AS date, campaign, IFNULL(ad_group, '') AS ad_group,
-    IFNULL(content, '') AS content, SAFE_CAST(impressions AS FLOAT64) AS impressions,
-    SAFE_CAST(clicks AS FLOAT64) AS clicks, SAFE_CAST(cost AS FLOAT64) AS cost
-    FROM \`${CFG.gcpProject}.mkt_dashboard_test.raw_media_api\` WHERE date >= DATE '${fromDate}'`;
+async function sheetTitles(token, sheetId) {
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties(sheetId,title)`, { headers: { authorization: 'Bearer ' + token } });
+  if (!res.ok) throw new Error('시트 탭 목록 읽기 실패: ' + res.status);
+  return new Map(((await res.json()).sheets || []).map((s) => [s.properties.sheetId, s.properties.title]));
+}
+async function bqQuery(token, label, sql) {
   const url = `https://bigquery.googleapis.com/bigquery/v2/projects/${CFG.gcpProject}/queries`;
-  let res = await fetch(url, {
-    method: 'POST',
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-    body: JSON.stringify({ query: sql, useLegacySql: false, location: CFG.bqLocation, timeoutMs: 60000, maxResults: 50000 }),
-  });
-  if (!res.ok) throw new Error('BigQuery 실패: ' + res.status + ' ' + (await res.text()).slice(0, 300));
-  let job = await res.json();
+  const auth = { authorization: 'Bearer ' + token };
+  const read = async (res) => { if (!res.ok) throw new Error(`BigQuery 실패(${label}): ${res.status} ${(await res.text()).slice(0, 300)}`); return res.json(); };
+  let job = await read(await fetch(url, {
+    method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ query: sql, useLegacySql: false, location: CFG.bqLocation, timeoutMs: 60000, maxResults: 20000, maximumBytesBilled: String(CFG.maxBytesBilled) }),
+  }));
+  const id = job.jobReference.jobId;
+  const page = (tok) => fetch(`${url}/${id}?location=${CFG.bqLocation}&timeoutMs=60000&maxResults=20000${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}`, { headers: auth }).then(read);
+  for (let i = 0; !job.jobComplete; i++) { if (i >= 5) throw new Error(`BigQuery 시간 초과(${label})`); job = await page(); }
   const out = [];
-  const pushRows = (j) => (j.rows || []).forEach((r) => {
-    const v = r.f.map((x) => x.v);
-    out.push({ date: v[0], campaign: v[1] ?? '', ad_group: v[2] ?? '', content: v[3] ?? '',
-      impressions: Number(v[4]) || 0, clicks: Number(v[5]) || 0, cost: Number(v[6]) || 0 });
-  });
-  pushRows(job);
-  let token2 = job.pageToken;
-  while (token2) {
-    const r2 = await fetch(`${url}/${job.jobReference.jobId}?location=${CFG.bqLocation}&pageToken=${encodeURIComponent(token2)}`,
-      { headers: { authorization: 'Bearer ' + token } });
-    job = await r2.json();
-    pushRows(job);
-    token2 = job.pageToken;
+  for (;;) {
+    (job.rows || []).forEach((r) => out.push(r.f.map((x) => x.v)));
+    if (!job.pageToken) return out;
+    job = await page(job.pageToken);
   }
-  return out;
+}
+const mediaSql = (table, dateCol, where) => `SELECT FORMAT_DATE('%F', ${dateCol}), campaign, IFNULL(ad_group, ''), IFNULL(content, ''), impressions, clicks, cost
+  FROM \`${CFG.gcpProject}.${CFG.dataset}.${table}\` WHERE ${where}`;
+const toMedia = (v) => ({ date: v[0], campaign: v[1] ?? '', ad_group: v[2] ?? '', content: v[3] ?? '', impressions: Number(v[4]) || 0, clicks: Number(v[5]) || 0, cost: Number(v[6]) || 0 });
+const toCampaign = (v) => [v[0], v[1] ?? '', v[2] ?? '', v[3] ?? '', ...v.slice(4).map(Number)];
+const toFunnel = (v) => [v[0], v[1] ?? '', v[2], v[3], Number(v[4]), Number(v[5])];
+
+async function loadSources(token, base, today) {
+  const titles = await sheetTitles(token, CFG.inputSheetId);
+  const tab = (k, cols) => {
+    const t = titles.get(CFG.gid[k]);
+    if (!t) throw new Error('2027 시트에서 탭을 찾지 못했습니다: gid ' + CFG.gid[k]);
+    return sheetValues(token, CFG.inputSheetId, `'${t.replace(/'/g, "''")}'!${cols}`);
+  };
+  const ga4From = ga4Start(base, today);
+  const [indexRows, targetRows, manualRows, agencyRows, adminRows, hist, api, gc, gf] = await Promise.all([
+    tab('index', 'A1:E'), tab('target', 'A1:P'), tab('manual', 'A1:H'), tab('agency', 'A1:H'), tab('admin', 'A1:AG'),
+    bqQuery(token, '2026 이력', mediaSql('raw_media_2026', 'report_date', `report_date < DATE '${CFG.mediaFrom}'`)),
+    bqQuery(token, 'API 매체', mediaSql('raw_media_api', 'date', `date >= DATE '${CFG.mediaFrom}'`)),
+    bqQuery(token, 'GA4 캠페인', sqlGa4Campaign(ga4From)),
+    bqQuery(token, 'GA4 퍼널', sqlGa4Funnel(ga4From)),
+  ]);
+  return { indexRows, targetRows, manualRows, agencyRows, adminRows, historyRows: hist.map(toMedia), apiRows: api.map(toMedia),
+    ga4CampaignRows: gc.map(toCampaign), ga4FunnelRows: gf.map(toFunnel), ga4From };
 }
 
 // ---------- Vercel ----------
@@ -344,86 +481,22 @@ async function main() {
   const log = (...a) => console.log(...a);
   await fs.mkdir(opt.out, { recursive: true });
 
-  let mediaRows, indexRows, targetRows, rawRows = [], basePlainText, basePlain, password = null;
-  if (opt.csvDir) {
-    // 로컬 검증 모드: 시트 CSV와 raw 데이터(tsv) 사용
-    const read = async (n) => parseCsv(await fs.readFile(path.join(opt.csvDir, n), 'utf8'));
-    mediaRows = await read('csv_media.csv');
-    indexRows = await read('csv_index.csv');
-    targetRows = await read('csv_target.csv');
-    const rawTsv = await fs.readFile(path.join(opt.csvDir, 'raw_media.tsv'), 'utf8').catch(() => '');
-    rawRows = rawTsv.split(/\r?\n/).slice(1).filter(Boolean).map((l) => {
-      const p = l.split('\t');
-      return { date: p[0], campaign: p[2] || '', ad_group: p[3] || '', content: p[4] || '', impressions: Number(p[5]) || 0, clicks: Number(p[6]) || 0, cost: Number(p[7]) || 0 };
-    });
-    basePlainText = await fs.readFile(opt.basePlain, 'utf8');
-  } else {
-    // 운영 모드: 서비스 계정 + 비밀값
-    password = process.env.DASHBOARD_PASSWORD;
-    if (!password) throw new Error('DASHBOARD_PASSWORD가 없습니다');
-    const sa = JSON.parse(process.env.BQ_SERVICE_ACCOUNT_JSON || '{}');
-    // 계정 이메일 주소만 출력 (키 내용은 출력하지 않음)
-    log('서비스 계정 이메일: ' + (sa.client_email || '확인 불가'));
-    const token = await googleToken(sa, [
-      'https://www.googleapis.com/auth/spreadsheets.readonly',
-      'https://www.googleapis.com/auth/bigquery.readonly',
-    ]);
-    [mediaRows, indexRows, targetRows] = await Promise.all([
-      sheetValues(token, CFG.opsSheetId, `'${CFG.mediaTab}'!A1:K`),
-      sheetValues(token, CFG.inputSheetId, `'${CFG.indexTab}'!A1:E`),
-      sheetValues(token, CFG.inputSheetId, `'${CFG.targetTab}'!A1:P`),
-    ]);
-    rawRows = await bqRawMedia(token, CFG.rawFallbackFrom);
-    // 지금 배포된 데이터를 받아서 나머지 섹션 유지
-    const liveText = await (await fetch(CFG.liveDataUrl + '?v=' + Date.now(), { cache: 'no-store' })).text();
-    basePlainText = await decryptJson(liveText, password);
-  }
-  basePlain = JSON.parse(basePlainText);
-
-  const media = buildMedia({ mediaRows, indexRows, rawRows });
-  const { classes, duplicates } = buildClasses({ targetRows, idx: media.idx });
-  const sumCost = (arr) => arr.reduce((a, r) => a + (r.cost || 0), 0);
-  const baseCost = sumCost(basePlain.mediaDaily || []);
-  const newCost = sumCost(media.mediaDaily);
-  const changeRatio = baseCost ? Math.abs(newCost - baseCost) / baseCost : 0;
-
-  const report = {
-    generatedAt: new Date().toISOString(),
-    rows: media.stats, classes: classes.length, classesWithCohort2027: classes.filter((c) => c.cohort === '2027').map((c) => c.class),
-    duplicateClassRows: duplicates, mediaDailyRows: media.mediaDaily.length,
-    mediaCostNew: newCost, mediaCostBase: baseCost, mediaCostChangeRatio: Number(changeRatio.toFixed(4)),
-  };
+  const password = process.env.DASHBOARD_PASSWORD;
+  if (!password) throw new Error('DASHBOARD_PASSWORD가 없습니다');
+  const sa = JSON.parse(process.env.BQ_SERVICE_ACCOUNT_JSON || '{}');
+  log('서비스 계정 이메일: ' + (sa.client_email || '확인 불가'));
+  const token = await googleToken(sa, [
+    'https://www.googleapis.com/auth/spreadsheets.readonly',
+    'https://www.googleapis.com/auth/bigquery.readonly',
+  ]);
+  const liveText = await (await fetch(CFG.liveDataUrl + '?v=' + Date.now(), { cache: 'no-store' })).text();
+  const base = JSON.parse(await decryptJson(liveText, password));
+  const today = kstToday();
+  const { next, report, problems } = assemble(await loadSources(token, base, today), base, today);
   log(JSON.stringify(report, null, 2));
-
-  // 안전장치
-  const problems = [];
-  if (!classes.length) problems.push('과정 목록이 비어 있습니다');
-  if (!media.mediaDaily.length) problems.push('매체 데이터가 비어 있습니다');
-  if (changeRatio > CFG.maxCostChangeRatio) problems.push(`매체 비용 변화가 ${(changeRatio * 100).toFixed(1)}%로 기준(${CFG.maxCostChangeRatio * 100}%)을 넘습니다`);
-  if (problems.length) {
-    await fs.writeFile(path.join(opt.out, 'build_report.json'), JSON.stringify({ ...report, problems }, null, 2));
-    throw new Error('안전장치 중단: ' + problems.join(' / '));
-  }
-
-  const next = {
-    ...basePlain,
-    generatedAt: new Date().toISOString(),
-    classes,
-    mediaDaily: media.mediaDaily,
-    mediaCampaign: media.mediaCampaign,
-    mediaCampDaily: media.mediaCampDaily,
-    mediaContent: media.mediaContent,
-    mediaContentDaily: media.mediaContentDaily,
-  };
+  await fs.writeFile(path.join(opt.out, 'build_report.json'), JSON.stringify({ ...report, problems }, null, 2));
+  if (problems.length) throw new Error('안전장치 중단: ' + problems.join(' / '));
   const plain = JSON.stringify(next);
-  await fs.writeFile(path.join(opt.out, 'build_report.json'), JSON.stringify(report, null, 2));
-
-  if (opt.csvDir) {
-    // 로컬 검증: 평문 스냅샷은 검증용으로만 쓰고 암호화 파일은 만들지 않는다
-    await fs.writeFile(path.join(opt.out, 'snapshot_check.json'), plain);
-    log('검증용 평문 스냅샷 저장 (배포 대상 아님)');
-    return;
-  }
 
   const encText = await encryptJson(plain, password);
   await fs.writeFile(path.join(opt.out, 'data.enc.json'), encText);
