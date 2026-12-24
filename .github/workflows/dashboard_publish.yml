@@ -5,12 +5,18 @@ name: Dashboard Publish (2027)
 
 on:
   schedule:
-    # KST 09:00, 13:00, 18:00 (GitHub cron은 UTC)
-    - cron: '0 0,4,9 * * *'
+    # KST 09:00, 13:00, 18:00 (GitHub cron은 UTC). 09:00 실행만 슬랙 알림을 보냅니다.
+    - cron: '0 0 * * *'
+    - cron: '0 4 * * *'
+    - cron: '0 9 * * *'
   workflow_dispatch:
     inputs:
       deploy:
         description: '체크하면 Vercel에 실제 배포 (끄면 빌드 검증만)'
+        type: boolean
+        default: false
+      notify:
+        description: '슬랙 완료 알림 발송 (배포했을 때만 완료 메시지가 나갑니다)'
         type: boolean
         default: false
 
@@ -37,12 +43,18 @@ jobs:
           BQ_SERVICE_ACCOUNT_JSON: ${{ secrets.BQ_SERVICE_ACCOUNT_JSON }}
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
           DEPLOY_FLAG=""
+          NOTIFY_FLAG=""
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.deploy }}" = "true" ]; then
             DEPLOY_FLAG="--deploy"
           fi
-          node dashboard/auto/build_snapshot.mjs --out out $DEPLOY_FLAG
+          # 오전 9시(KST) 실행 또는 수동 알림 옵션일 때만 슬랙 발송
+          if [ "${{ github.event.schedule }}" = "0 0 * * *" ] || [ "${{ inputs.notify }}" = "true" ]; then
+            NOTIFY_FLAG="--notify"
+          fi
+          node dashboard/auto/build_snapshot.mjs --out out $DEPLOY_FLAG $NOTIFY_FLAG
 
       - name: 빌드 리포트 저장 (암호화 데이터와 평문은 저장하지 않음)
         if: always()
