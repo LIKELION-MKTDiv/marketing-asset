@@ -26,8 +26,8 @@ const CFG = {
   opsSheetId: '1Nqsc6xvHu-V1u7jyAgPvS1il0jIs9LK6cGRs4f98Qro',
   inputSheetId: '1DvwPl1b5A7RlbSCa_XZzCdI_WJi5ybDBK3_3n6DYbWc',
   mediaTab: '[RAW] 매체 데이터',
-  indexTab: 'Index_캠페인&클래스&매체',
-  targetTab: 'Index_클래스별 목표 데이터',
+  indexTab: '[INDEX] 캠페인&클래스&매체',
+  targetTab: '[INDEX] 클래스 별 목표',
   // 인덱스 시트에서 "2027 과정" 구분 행 이후는 2027 과정으로 본다 (문서 기준 491행)
   cohort2027StartRow: 491,
   liveDataUrl: 'https://likelion-mkt-dashboard.vercel.app/data.enc.json',
