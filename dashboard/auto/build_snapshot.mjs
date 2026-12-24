@@ -48,6 +48,7 @@ function parseArgs(argv) {
     else if (a === '--csv') o.csvDir = argv[++i];
     else if (a === '--base-plain') o.basePlain = argv[++i];
     else if (a === '--out') o.out = argv[++i];
+    else if (a === '--notify') o.notify = true;
   }
   if (!o.out) throw new Error('--out 폴더가 필요합니다');
   if (o.deploy && o.csvDir) throw new Error('--csv 모드에서는 --deploy를 쓸 수 없습니다');
@@ -166,6 +167,7 @@ function buildMedia({ mediaRows, indexRows, rawRows }) {
       mappedCost: mapped.reduce((a, r) => a + r.cost, 0),
       excludedCost,
       maxDate: mapped.reduce((m, r) => (r.date > m ? r.date : m), ''),
+      rowsByMedia: mapped.reduce((m, r) => { m[r.media] = (m[r.media] || 0) + 1; return m; }, {}),
     },
     idx,
   };
@@ -307,9 +309,37 @@ async function vercelDeploy(token, files) {
   throw new Error('배포 대기 시간 초과');
 }
 
+// ---------- 슬랙 알림 (2026 매체 알림과 같은 형식) ----------
+let NOTIFY = false;
+const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+async function postSlack(text) {
+  const url = process.env.SLACK_WEBHOOK_URL;
+  if (!url) { console.log('슬랙 웹훅 없음, 알림 생략'); return; }
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+    if (!res.ok) console.log('슬랙 알림 실패: ' + res.status);
+  } catch (e) { console.log('슬랙 알림 실패: ' + e.message); }
+}
+function buildSuccessMessage(report, d) {
+  // 12/23 초안 기준 문구
+  return [
+    '[마케팅 대시보드 업데이트 알림] 안녕하세요, 마케팅 대시보드 API 매체 데이터 업데이트 완료되었습니다. 오류 발생 시 말씀 부탁드립니다. (@최예림) 좋은 하루 되세요! :sunny:',
+    '',
+    '• 성공여부: 정상 :white_check_mark: (API 매체 데이터 기준)',
+    `• 완료시간: ${kstNow()}`,
+    '',
+    '대시보드 바로가기: <https://likelion-mkt-dashboard.vercel.app/|https://likelion-mkt-dashboard.vercel.app/>',
+  ].join('\n');
+}
+
+function buildFailureMessage(err) {
+  return `❌ 마케팅 대시보드 업데이트 실패 (${kstNow()})\n에러: ${err}`;
+}
+
 // ---------- 메인 ----------
 async function main() {
   const opt = parseArgs(process.argv.slice(2));
+  NOTIFY = !!opt.notify;
   const log = (...a) => console.log(...a);
   await fs.mkdir(opt.out, { recursive: true });
 
@@ -408,7 +438,12 @@ async function main() {
     if (!vt) throw new Error('VERCEL_TOKEN이 없습니다');
     const d = await vercelDeploy(vt, files);
     log('배포 완료: ' + JSON.stringify(d));
+    if (opt.notify) await postSlack(buildSuccessMessage(report, d));
   }
 }
 
-main().catch((e) => { console.error('실패:', e.message); process.exit(1); });
+main().catch(async (e) => {
+  console.error('실패:', e.message);
+  if (NOTIFY) await postSlack(buildFailureMessage(e.message));
+  process.exit(1);
+});
