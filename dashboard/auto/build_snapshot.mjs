@@ -281,12 +281,36 @@ const ga4Start = (base, today) => (base.ga4Version === CFG.ga4Version ? addDays(
 const mergeGa4 = (oldRows, newRows, from) => [...(from === CFG.ga4From ? [] : (oldRows || []).filter((r) => r[0] < from)), ...newRows]
   .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
+// ---------- 출처별 업데이트 시점 (홈 탭 하단 표) ----------
+// API 매체: BigQuery 적재 시각. GA4: BigQuery에 들어온 마지막 이벤트 시각.
+// 시트 탭: 구글이 탭별 수정 시각을 주지 않으므로, 직전 배포본과 값이 달라진 것을 처음 확인한 시각을 쓴다. 비교할 이전 값이 없으면 null.
+const API_LABEL = { meta: '메타', google: '구글', naver_sa: '네이버 SA', tiktok: '틱톡' };
+function buildSources(src, ap, base, nowKst) {
+  const prev = new Map((base.sources || []).map((s) => [s.key, s]));
+  const maxDate = (rows) => rows.reduce((m, r) => (r.date > m ? r.date : m), '') || null;
+  const sheet = (key, name, content, dataTo) => {
+    const digest = crypto.createHash('sha256').update(JSON.stringify(content)).digest('hex').slice(0, 16);
+    const p = prev.get(key);
+    return { key, name, kind: 'sheet', updated_at: !p ? null : p.digest === digest ? p.updated_at : nowKst, data_to: dataTo, digest };
+  };
+  const manual = sheetMedia(src.manualRows, 'manual'), agency = sheetMedia(src.agencyRows, 'agency');
+  return [
+    ...src.apiLoad.map((v) => ({ key: 'api_' + v[0], name: 'API 매체 · ' + (API_LABEL[v[0]] || v[0]), kind: 'api', updated_at: v[1], data_to: v[2] }))
+      .sort((a, b) => (a.key < b.key ? -1 : 1)),
+    sheet('agency', '대행사 매체 시트', agency, maxDate(agency)),
+    sheet('manual', '수기 매체 시트', manual, maxDate(manual)),
+    { key: 'ga4', name: 'GA4', kind: 'ga4', updated_at: src.ga4LastEvent, data_to: (src.ga4LastEvent || '').slice(0, 10) || null },
+    sheet('admin', '어드민 지원자 시트', [ap.applicant, ap.applicantProfile, ap.essayFlag], ap.stats.maxStart || null),
+  ];
+}
+
 // ---------- 조립과 점검 ----------
 function assemble(src, base, today) {
   const media = buildMedia(src);
   const { classes, duplicates } = buildClasses({ targetRows: src.targetRows, idx: media.idx });
   const ap = buildApplicants(src.adminRows);
   const classDaily = buildClassDaily(media.mediaDaily, ap);
+  const sources = buildSources(src, ap, base, kstNow());
   const ga4Campaign = mergeGa4(base.ga4Campaign, src.ga4CampaignRows, src.ga4From);
   const ga4Funnel = mergeGa4(base.ga4Funnel, src.ga4FunnelRows, src.ga4From);
   const sum = (arr, f) => arr.reduce((a, r) => a + (f(r) || 0), 0);
@@ -297,6 +321,7 @@ function assemble(src, base, today) {
   const report = {
     generatedAt: new Date().toISOString(), media: media.stats, applicant: ap.stats,
     ga4: { from: src.ga4From, maxDate: maxOf(ga4Campaign), btn: sum(ga4Campaign, (r) => r[4]), pv: sum(ga4Campaign, (r) => r[5]), complete: sum(ga4Campaign, (r) => r[8]), funnelRows: ga4Funnel.length },
+    sources: sources.map((s) => [s.name, s.updated_at, s.data_to].join(' | ')),
     classes: classes.length, duplicateClassRows: duplicates, mediaCostNew: costNew, mediaCostBase: costBase, mediaCostChangeRatio: Number(change.toFixed(4)),
   };
   const problems = [];
@@ -313,7 +338,7 @@ function assemble(src, base, today) {
     mediaDaily: media.mediaDaily, mediaCampaign: media.mediaCampaign, mediaCampDaily: media.mediaCampDaily,
     mediaContent: media.mediaContent, mediaContentDaily: media.mediaContentDaily,
     applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, hrdConfirmed: buildHrd(src.targetRows),
-    ga4Campaign, ga4Funnel, ga4FirstApply: [], ga4Version: CFG.ga4Version,
+    sources, ga4Campaign, ga4Funnel, ga4FirstApply: [], ga4Version: CFG.ga4Version,
   };
   return { next, report, problems };
 }
@@ -389,6 +414,10 @@ async function bqQuery(token, label, sql) {
 }
 const mediaSql = (table, dateCol, where) => `SELECT FORMAT_DATE('%F', ${dateCol}), campaign, IFNULL(ad_group, ''), IFNULL(content, ''), impressions, clicks, cost
   FROM \`${CFG.gcpProject}.${CFG.dataset}.${table}\` WHERE ${where}`;
+const sqlApiLoad = () => `SELECT source, FORMAT_TIMESTAMP('%F %H:%M', MAX(collected_at), 'Asia/Seoul'), FORMAT_DATE('%F', MAX(date))
+  FROM \`${CFG.gcpProject}.${CFG.dataset}.raw_media_api\` WHERE date >= DATE '${CFG.mediaFrom}' GROUP BY 1`;
+const sqlGa4Last = (from) => `WITH ${ga4Source('event_timestamp AS t', from)}
+SELECT FORMAT_TIMESTAMP('%F %H:%M', TIMESTAMP_MICROS(MAX(t)), 'Asia/Seoul') FROM ev`;
 const toMedia = (v) => ({ date: v[0], campaign: v[1] ?? '', ad_group: v[2] ?? '', content: v[3] ?? '', impressions: Number(v[4]) || 0, clicks: Number(v[5]) || 0, cost: Number(v[6]) || 0 });
 const toCampaign = (v) => [v[0], v[1] ?? '', v[2] ?? '', v[3] ?? '', ...v.slice(4).map(Number)];
 const toFunnel = (v) => [v[0], v[1] ?? '', v[2], v[3], Number(v[4]), Number(v[5])];
@@ -401,15 +430,18 @@ async function loadSources(token, base, today) {
     return sheetValues(token, CFG.inputSheetId, `'${t.replace(/'/g, "''")}'!${cols}`);
   };
   const ga4From = ga4Start(base, today);
-  const [indexRows, targetRows, manualRows, agencyRows, adminRows, hist, api, gc, gf] = await Promise.all([
+  const [indexRows, targetRows, manualRows, agencyRows, adminRows, hist, api, gc, gf, apiLoad, ga4Last] = await Promise.all([
     tab('index', 'A1:E'), tab('target', 'A1:P'), tab('manual', 'A1:H'), tab('agency', 'A1:H'), tab('admin', 'A1:AG'),
     bqQuery(token, '2026 이력', mediaSql('raw_media_2026', 'report_date', `report_date < DATE '${CFG.mediaFrom}'`)),
     bqQuery(token, 'API 매체', mediaSql('raw_media_api', 'date', `date >= DATE '${CFG.mediaFrom}'`)),
     bqQuery(token, 'GA4 캠페인', sqlGa4Campaign(ga4From)),
     bqQuery(token, 'GA4 퍼널', sqlGa4Funnel(ga4From)),
+    bqQuery(token, 'API 적재 시각', sqlApiLoad()),
+    bqQuery(token, 'GA4 최신 시각', sqlGa4Last(addDays(today, -3))),
   ]);
   return { indexRows, targetRows, manualRows, agencyRows, adminRows, historyRows: hist.map(toMedia), apiRows: api.map(toMedia),
-    ga4CampaignRows: gc.map(toCampaign), ga4FunnelRows: gf.map(toFunnel), ga4From };
+    ga4CampaignRows: gc.map(toCampaign), ga4FunnelRows: gf.map(toFunnel), ga4From,
+    apiLoad, ga4LastEvent: ga4Last[0]?.[0] ?? null };
 }
 
 // ---------- Vercel ----------
