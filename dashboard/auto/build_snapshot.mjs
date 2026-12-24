@@ -321,14 +321,15 @@ async function postSlack(text) {
   } catch (e) { console.log('슬랙 알림 실패: ' + e.message); }
 }
 function buildSuccessMessage(report, d) {
-  // 12/23 초안 기준 문구
+  // 최종본 문구 (볼드 제목, 줄바꿈, 대시보드 링크)
   return [
-    '[마케팅 대시보드 업데이트 알림] 안녕하세요, 마케팅 대시보드 API 매체 데이터 업데이트 완료되었습니다. 오류 발생 시 말씀 부탁드립니다. (<@U08SZTAKC5Q>) 좋은 하루 되세요! :sunny:',
+    '*[마케팅 대시보드 업데이트 알림]*',
+    '안녕하세요, 마케팅 대시보드 API 매체 데이터 업데이트 완료되었습니다.',
+    '오류 발생 시 말씀 부탁드립니다. (<@U08SZTAKC5Q>)',
     '',
     '• 성공여부: 정상 :white_check_mark: (API 매체 데이터 기준)',
     `• 완료시간: ${kstNow()}`,
-    '',
-    '대시보드 바로가기: <https://likelion-mkt-dashboard.vercel.app/|https://likelion-mkt-dashboard.vercel.app/>',
+    '- 대시보드 바로가기 (<https://likelion-mkt-dashboard.vercel.app|https://likelion-mkt-dashboard.vercel.app>)',
   ].join('\n');
 }
 
