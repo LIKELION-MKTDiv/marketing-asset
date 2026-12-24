@@ -329,7 +329,7 @@ function buildSuccessMessage(report, d) {
     '',
     '• 성공여부: 정상 :white_check_mark: (API 매체 데이터 기준)',
     `• 완료시간: ${kstNow()}`,
-    '- 대시보드 바로가기 (<https://likelion-mkt-dashboard.vercel.app|https://likelion-mkt-dashboard.vercel.app>)',
+    '• <https://likelion-mkt-dashboard.vercel.app|대시보드 바로가기>',
   ].join('\n');
 }
 
