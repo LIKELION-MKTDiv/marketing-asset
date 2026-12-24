@@ -1,0 +1,54 @@
+# 2027 마케팅 대시보드 자동 갱신 (초안)
+# 위치(예정): LIKELION-MKTDiv/marketing-asset/.github/workflows/dashboard_publish.yml
+# 저장소 안 폴더 구성: dashboard/auto/build_snapshot.mjs, dashboard/deploy/(정적 파일 5개)
+name: Dashboard Publish (2027)
+
+on:
+  schedule:
+    # KST 09:00, 13:00, 18:00 (GitHub cron은 UTC)
+    - cron: '0 0,4,9 * * *'
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: '체크하면 Vercel에 실제 배포 (끄면 빌드 검증만)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: dashboard-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 데이터 빌드 (배포 여부 결정)
+        env:
+          BQ_SERVICE_ACCOUNT_JSON: ${{ secrets.BQ_SERVICE_ACCOUNT_JSON }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          DEPLOY_FLAG=""
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.deploy }}" = "true" ]; then
+            DEPLOY_FLAG="--deploy"
+          fi
+          node dashboard/auto/build_snapshot.mjs --out out $DEPLOY_FLAG
+
+      - name: 빌드 리포트 저장 (암호화 데이터와 평문은 저장하지 않음)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-report-${{ github.run_number }}
+          path: out/build_report.json
+          if-no-files-found: ignore
+          retention-days: 14
