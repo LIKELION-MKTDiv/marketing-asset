@@ -331,6 +331,8 @@ async function main() {
     password = process.env.DASHBOARD_PASSWORD;
     if (!password) throw new Error('DASHBOARD_PASSWORD가 없습니다');
     const sa = JSON.parse(process.env.BQ_SERVICE_ACCOUNT_JSON || '{}');
+    // 계정 이메일 주소만 출력 (키 내용은 출력하지 않음)
+    log('서비스 계정 이메일: ' + (sa.client_email || '확인 불가'));
     const token = await googleToken(sa, [
       'https://www.googleapis.com/auth/spreadsheets.readonly',
       'https://www.googleapis.com/auth/bigquery.readonly',
