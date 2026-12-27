@@ -5,7 +5,7 @@ name: Dashboard Publish (2027)
 
 on:
   schedule:
-    # KST 09:00, 13:00, 18:00 (GitHub cron은 UTC). 09:00 실행만 슬랙 알림을 보냅니다.
+    # KST 09:00, 13:00, 18:00 (GitHub cron은 UTC). 예약 실행은 슬랙 알림을 보내지 않습니다 (2026-12-28 자동 알림 끔).
     - cron: '0 0 * * *'
     - cron: '0 4 * * *'
     - cron: '0 9 * * *'
@@ -50,8 +50,8 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.deploy }}" = "true" ]; then
             DEPLOY_FLAG="--deploy"
           fi
-          # 오전 9시(KST) 실행 또는 수동 알림 옵션일 때만 슬랙 발송
-          if [ "${{ github.event.schedule }}" = "0 0 * * *" ] || [ "${{ inputs.notify }}" = "true" ]; then
+          # 수동 실행에서 알림 옵션을 켰을 때만 슬랙 발송 (예약 실행은 발송 안 함)
+          if [ "${{ inputs.notify }}" = "true" ]; then
             NOTIFY_FLAG="--notify"
           fi
           node dashboard/auto/build_snapshot.mjs --out out $DEPLOY_FLAG $NOTIFY_FLAG
