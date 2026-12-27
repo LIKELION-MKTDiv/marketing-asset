@@ -9,12 +9,14 @@ name: "[2027] Media Data to BigQuery"
 
 on:
   workflow_dispatch:              # 수동 실행
-  schedule:
-    # 하루 4회, 한국 시간 기준 (GitHub cron은 UTC)
-    - cron: '0 17 * * *'          # KST 02:00
-    - cron: '0 23 * * *'          # KST 08:00
-    - cron: '0 5 * * *'           # KST 14:00
-    - cron: '0 11 * * *'          # KST 20:00
+  # 자동 실행: cron-job.org가 KST 02:00, 08:00, 14:00, 20:00에 신호를 보냅니다.
+  # GitHub 예약(schedule)은 3~7시간씩 늦어져 2026-12-28에 뺐습니다.
+  repository_dispatch:
+    types: [media-bq-2027]
+
+concurrency:
+  group: media-bq-2027
+  cancel-in-progress: false
 
 jobs:
   load-bq-2027:

@@ -4,11 +4,11 @@
 name: Dashboard Publish (2027)
 
 on:
-  schedule:
-    # KST 09:00, 13:00, 18:00 (GitHub cron은 UTC). 예약 실행은 슬랙 알림을 보내지 않습니다 (2026-12-28 자동 알림 끔).
-    - cron: '0 0 * * *'
-    - cron: '0 4 * * *'
-    - cron: '0 9 * * *'
+  # 자동 실행: cron-job.org가 KST 09:00, 13:00, 18:00에 신호를 보냅니다.
+  # GitHub 예약(schedule)은 5~7시간씩 늦어져 2026-12-28에 뺐습니다.
+  # 슬랙 알림은 신호의 client_payload.notify가 true일 때만 나갑니다.
+  repository_dispatch:
+    types: [dashboard-publish]
   workflow_dispatch:
     inputs:
       deploy:
@@ -47,11 +47,11 @@ jobs:
         run: |
           DEPLOY_FLAG=""
           NOTIFY_FLAG=""
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.deploy }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "repository_dispatch" ] || [ "${{ inputs.deploy }}" = "true" ]; then
             DEPLOY_FLAG="--deploy"
           fi
-          # 수동 실행에서 알림 옵션을 켰을 때만 슬랙 발송 (예약 실행은 발송 안 함)
-          if [ "${{ inputs.notify }}" = "true" ]; then
+          # 수동 실행의 알림 옵션 또는 자동 실행 신호의 notify가 true일 때만 슬랙 발송
+          if [ "${{ inputs.notify }}" = "true" ] || [ "${{ github.event.client_payload.notify }}" = "true" ]; then
             NOTIFY_FLAG="--notify"
           fi
           node dashboard/auto/build_snapshot.mjs --out out $DEPLOY_FLAG $NOTIFY_FLAG
