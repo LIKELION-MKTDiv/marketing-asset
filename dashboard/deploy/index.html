@@ -507,14 +507,13 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
       if (coh === '2027') return '<div class="coh"><h2 class="coh-h">2027 과정</h2><div class="coh-body">' + fam + '</div></div>';
       var cnt = allClasses().filter(function (c) { return cohOf(c) === coh && matchQ(c); }).length;
       var open = COH_OPEN[coh] || !!qVal;
-      return '<div class="coh"><button class="coh-tg" aria-expanded="' + open + '" data-act="cohTog" data-c="' + coh + '"><span class="chev">▼</span>' + coh + ' 과정 <span class="cnt">(' + cnt + '개)</span></button>' + (open ? '<div class="coh-body">' + fam + '</div>' : '') + '</div>';
+      return '<div class="coh"><button class="coh-tg" aria-expanded="' + open + '" data-act="cohTog" data-c="' + coh + '"><span class="chev">▼</span>' + coh + ' 과정 <span class="cnt">(' + cnt + '개)</span></button>' + (open ? '<div class="coh-body">' + fam + '</div><div class="notice">과정 구분: BEJV는 backendj, CLD는 cld, AINLP는 aiplus_nlp 과정입니다. 기타에는 성장 과정, kna01, HDC랩스, 2027KDT 등이 들어갑니다. 모집 기간은 과정 목표 데이터 기준이며, 오늘 날짜가 기간 안에 있으면 모집 중으로 표시합니다. 그룹 "전체 선택"은 검색으로 보이는 과정만 대상으로 합니다.</div>' : '') + '</div>';
     }).join('');
     return '<section class="card hero"><h1>보고 싶은 과정을 골라 주세요</h1>' +
       '<p>오늘(' + today + ') 모집 중인 과정이 기본으로 선택돼 있어요. 여러 과정을 함께 고를 수 있고, 선택한 내용은 모든 페이지에 적용됩니다.</p>' +
       '<div class="row"><button class="btn" data-act="selRec">모집 중만 선택</button><button class="btn ghost" data-act="selNone">전체 해제</button><button class="btn ghost" data-act="selAll">전체 선택</button><a class="btn primary" href="#/summary">선택한 과정 현황 보기 →</a></div></section>' +
       '<section class="card"><div class="card-h"><h2>지금 모집 중 (' + rec.length + ')</h2><span class="hint">기준일 ' + today + '</span></div><div class="chips">' + (rec.map(chip).join('') || '<div class="empty">오늘 모집 중인 과정이 없습니다.</div>') + '</div></section>' +
-      '<section class="card"><div class="card-h"><h2>과정별 선택</h2><input class="search" id="q" placeholder="과정 또는 과정 검색 (예: CLD, 10기)" value="' + esc(qVal) + '"></div><div class="groups">' + groups + '</div>' +
-      '<div class="notice">과정 구분: BEJV는 backendj, CLD는 cld, AINLP는 aiplus_nlp 과정입니다. 기타에는 성장 과정, kna01, HDC랩스, 2027KDT 등이 들어갑니다. 모집 기간은 과정 목표 데이터 기준이며, 오늘 날짜가 기간 안에 있으면 모집 중으로 표시합니다. 그룹 "전체 선택"은 검색으로 보이는 과정만 대상으로 합니다.</div></section>' + srcCard();
+      '<section class="card"><div class="card-h"><h2>과정별 선택</h2><input class="search" id="q" placeholder="과정 또는 과정 검색 (예: CLD, 10기)" value="' + esc(qVal) + '"></div><div class="groups">' + groups + '</div></section>' + srcCard();
   }
   // 생성 시각(UTC ISO)을 한국 시간으로 표시
   function kstStamp(s) { var d = new Date(s); return isNaN(d) ? String(s || '-') : new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' '); }
