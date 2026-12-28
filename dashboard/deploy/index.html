@@ -40,6 +40,7 @@ body{font-family:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',
 .tbl td[data-sh]::after{content:attr(data-sh);font-size:11px;color:var(--mute);margin-left:3px;font-weight:400}
 .grid-3 td[data-sh]::after{content:none}
 .grid-3.share-on td[data-sh]::after{content:attr(data-sh);display:block;margin:2px 0 0;margin-left:0}
+.job-tbl td[data-sh]::after{content:none}.tbl.job-tbl.share-on tbody td,.tbl.job-tbl.share-on tfoot td{height:54px;line-height:1.3}.job-tbl.share-on td[data-sh]::after{content:attr(data-sh);display:block;margin:2px 0 0}
 .share-bar{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:0 0 10px}
 .coh{grid-column:1/-1;margin-bottom:18px}.coh-h{font-size:15px;margin:6px 0 8px;color:var(--ink)}.coh-tg{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:4px 0;margin:0 0 8px;font:inherit;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}.coh-tg .chev{display:inline-block;font-size:11px;color:var(--sub);transition:transform .15s}.coh-tg[aria-expanded="false"] .chev{transform:rotate(-90deg)}.coh-tg .cnt{font-size:12px;font-weight:400;color:var(--sub)}.coh-body{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;align-items:start}@media(max-width:1080px){.coh-body{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.coh-body{grid-template-columns:minmax(0,1fr)}}
 .tog{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:12px;color:var(--sub);cursor:pointer;font-family:inherit}
@@ -964,7 +965,7 @@ var DELTA_ON = false;
     var bw = Math.min(slot * 0.62, 44);
     dates.forEach(function (d, j) {
       var base = 0;
-      groups.forEach(function (gp) { var v = gp.vals[j] || 0; if (!v) return; var y1 = Y(base + v), y0 = Y(base); g += '<rect x="' + (CX(j) - bw / 2).toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, y0 - y1).toFixed(1) + '" fill="' + gp.color + '"/>'; base += v; });
+      groups.forEach(function (gp) { var v = gp.vals[j] || 0; if (!v) return; var y1 = Y(base + v), y0 = Y(base); g += '<rect x="' + (CX(j) - bw / 2).toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, y0 - y1).toFixed(1) + '" fill="' + gp.color + '" stroke="#fff" stroke-width="0.8"/>'; base += v; });
     });
     for (var h = 0; h < n; h++) {
       var tipT = md(dates[h]) + '\n' + groups.filter(function (gp) { return gp.vals[h]; }).map(function (gp) { return gp.name + ': ' + gp.vals[h] + '명'; }).join('\n') + '\n합계: ' + tots[h] + '명';
@@ -974,9 +975,9 @@ var DELTA_ON = false;
     return '<div class="lchart"><svg viewBox="0 0 ' + W + ' ' + H + '" class="line" role="img">' + g + '</svg><div class="legend">' + legend + '</div></div>';
   }
   var AGE_B = ['19세 이하', '20-24', '25-29', '30-34', '35-39', '40세 이상', '미분류'];
-  // 연령대 트렌드, 직무 및 소속 분포용 상세 구간 (루커와 같은 5세 단위)
+  // 연령대 트렌드, 직무 및 소속 분포용 상세 구간 (루커와 같은 5세 단위). 색은 기존 루커 차트와 같다 (40세 이상은 모두 빨강, 흰 선으로 구분)
   var AGE_D = ['19세 이하', '20-24', '25-29', '30-34', '35-39', '40-44', '45-49', '50-54', '55세 이상', '미분류'];
-  var AGE_DC = ['#ffd9bd', '#ffa866', '#ff6000', '#1f6fd1', '#8fb8ec', '#5b4aa3', '#a497d6', '#2f8f6b', '#8fcbb3', '#c9c9c9'];
+  var AGE_DC = ['#f4c7c3', '#64b5f6', '#1e88e5', '#1565c0', '#f8bbd0', '#f44336', '#f44336', '#f44336', '#f44336', '#cfcfcf'];
   function ageDetailOf(a) { var b = ageBucketOf(a), n = Number(a); return b !== '40세 이상' ? b : n <= 44 ? '40-44' : n <= 49 ? '45-49' : n <= 54 ? '50-54' : '55세 이상'; }
   var ST1 = ['취업준비생', '대학(원)생', '직장인/프리랜서', '기타', '미응답'];
   function ageBucketOf(a) {
@@ -985,7 +986,7 @@ var DELTA_ON = false;
     if (n <= 19) return '19세 이하'; if (n <= 24) return '20-24'; if (n <= 29) return '25-29';
     if (n <= 34) return '30-34'; if (n <= 39) return '35-39'; return '40세 이상';
   }
-  var SHARE_ON = false;
+  var SHARE_ON = false, JOB_SHARE = false;
   function renderApplicant() {
     if (!sel.size) return noSel();
     var R = cardR('app'), app = appR(R), st = {};
@@ -1057,11 +1058,12 @@ var DELTA_ON = false;
     var ageTrend = '<section class="card"><div class="card-h"><h2>일자 별 지원자 연령대 트렌드</h2><span class="hint">지원시작 기준</span></div>' +
       (dates.length ? '<div class="widech">' + stackSvg(dates, AGE_D.map(function (a, i) { return { name: a, color: AGE_DC[i], vals: dates.map(function (d) { return adD[d + '|' + a] || 0; }) }; }).filter(function (g) { return g.name !== '미분류' || g.vals.some(Boolean); }), { W: 1230, H: 300 }) + '</div>' : '<div class="empty">이 기간에는 데이터가 없습니다.</div>') +
       notes([['기준', '지원시작일'], ['인원', '그래프에 마우스를 올리면 연령대별로 표시'], ['집계', '전일까지']]) + '</section>';
+    var adN = AGE_D.map(function (a) { return cntS(P, function (r) { return r.ad === a; }); });
     var jobs = ST1.concat(Object.keys(s1S).filter(function (x) { return ST1.indexOf(x) < 0; }));
-    var numD = function (v) { return '<td>' + (v ? won(v) : '<span class="muted">-</span>') + '</td>'; };
-    var jobAge = '<section class="card"><div class="card-h"><h2>연령대 별 직무 및 소속 분포</h2><span class="hint">지원시작 기준</span></div><div class="tbl"><table><thead><tr><th class="l">직무 및 소속</th>' + AGE_D.map(function (a) { return '<th>' + a + '</th>'; }).join('') + '<th class="comp">합계</th></tr></thead><tbody>' +
-      jobs.map(function (j) { return '<tr><td class="l name">' + esc(j) + '</td>' + AGE_D.map(function (a) { return numD(adJ[j + '|' + a]); }).join('') + '<td class="comp">' + won(s1S[j] || 0) + '</td></tr>'; }).join('') +
-      '</tbody><tfoot><tr class="sumrow"><td class="l">합계</td>' + AGE_D.map(function (a) { return numD(cntS(P, function (r) { return r.ad === a; })); }).join('') + '<td>' + won(totP) + '</td></tr></tfoot></table></div></section>';
+    var numD = function (v, base) { return '<td' + (v ? shA(v, base) : '') + '>' + (v ? won(v) : '<span class="muted">-</span>') + '</td>'; };
+    var jobAge = '<section class="card"><div class="card-h"><h2>연령대 별 직무 및 소속 분포</h2><div class="card-ctl"><span class="hint">지원시작 기준</span><button type="button" class="tog' + (JOB_SHARE ? ' on' : '') + '" data-act="jobShare">' + (JOB_SHARE ? '비중 숨기기' : '비중 보기') + '</button></div></div><div class="tbl job-tbl' + (JOB_SHARE ? ' share-on' : '') + '" id="jobTbl"><table><thead><tr><th class="l">직무 및 소속</th>' + AGE_D.map(function (a) { return '<th>' + a + '</th>'; }).join('') + '<th class="comp">합계</th></tr></thead><tbody>' +
+      jobs.map(function (j) { return '<tr><td class="l name">' + esc(j) + '</td>' + AGE_D.map(function (a, i) { return numD(adJ[j + '|' + a], adN[i]); }).join('') + '<td class="comp"' + shA(s1S[j] || 0, totP) + '>' + won(s1S[j] || 0) + '</td></tr>'; }).join('') +
+      '</tbody><tfoot><tr class="sumrow"><td class="l">합계</td>' + adN.map(function (v) { return numD(v, totP); }).join('') + '<td>' + won(totP) + '</td></tr></tfoot></table></div>' + notes([['비중', '같은 연령대 안에서의 비중 (합계 행과 열은 전체 지원시작 대비)']]) + '</section>';
     // 취소 사유: 지원취소 KPI와 같은 대상 (지원완료일 기준), '기타'는 맨 아래
     var crS = {}, crN = 0;
     (D.cancelReasons || []).forEach(function (r) { if (sel.has(r[0]) && inR(r[1], R)) { crS[r[2]] = (crS[r[2]] || 0) + r[3]; crN += r[3]; } });
@@ -1807,6 +1809,7 @@ var DELTA_ON = false;
       if (a === 'rtType') { var ty = t.getAttribute('data-c'); if (ty === '전체') delete RTF[11]; else RTF[11] = { v: [ty] }; rtRefresh(); return; }
       if (a === 'rtfOpen') { var fi = Number(t.getAttribute('data-c')); if (RTP === fi) rtClose(true); else { rtClose(); rtOpen(fi, t); } return; }
       if (a === 'rtfClear') { delete RTF[Number(t.getAttribute('data-c'))]; rtRefresh(); return; }
+      if (a === 'jobShare') { JOB_SHARE = !JOB_SHARE; t.textContent = JOB_SHARE ? '비중 숨기기' : '비중 보기'; t.classList.toggle('on', JOB_SHARE); document.getElementById('jobTbl').classList.toggle('share-on', JOB_SHARE); return; }
       if (a === 'rtwReset') { RTW = {}; rtwSave(); rtwApply(); return; }
       if (a === 'rtfReset') { RTF = {}; rtRefresh(); return; }
       if (a === 'chgOnly') { CHG.prev = Array.from(sel); setSel([t.getAttribute('data-c')]); return; }
