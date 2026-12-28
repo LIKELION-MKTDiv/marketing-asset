@@ -297,7 +297,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   <div class="top-in">
     <div class="brand"><img class="brand-logo" src="logo-white.png" alt="멋쟁이사자처럼"><span class="brand-sep"></span><div class="brand-t">2027 마케팅 대시보드</div></div>
     <nav id="nav"></nav>
-    <div class="meta"><span id="asof"></span><span id="mode" class="pill"></span></div>
+    <div class="meta"><span id="asof"></span><span id="mode" class="pill"></span><button type="button" id="logout" class="pill" style="display:none;cursor:pointer;border:0;font-family:inherit">로그아웃</button></div>
   </div>
   <div class="selbar"><div class="selbar-in" id="selbar"></div></div>
 </header>
@@ -1553,23 +1553,56 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     if (!META) { var r = await fetch('data.enc.json', { cache: 'no-store' }); if (!r.ok) throw new Error('fetch'); META = await r.json(); }
     return META;
   }
+  async function openWith(key) {
+    var m = await getMeta();
+    var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(m.iv) }, key, unb64(m.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
   async function unlock(pw) {
     var m = await getMeta();
     var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-    var key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(m.salt), iterations: m.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-    var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(m.iv) }, key, unb64(m.ct));
-    return JSON.parse(new TextDecoder().decode(pt));
+    return openWith(await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(m.salt), iterations: m.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']));
+  }
+  // 회사 계정으로 로그인된 상태면 서버가 이 데이터 파일의 키만 내려준다
+  async function unlockByLogin() {
+    var m = await getMeta();
+    var r = await fetch('/api/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ salt: m.salt }) });
+    if (!r.ok) throw new Error('key ' + r.status);
+    return openWith(await crypto.subtle.importKey('raw', unb64((await r.json()).key), 'AES-GCM', false, ['decrypt']));
+  }
+  function enter(data, email) {
+    D = prepGA4(data);
+    DMAX = computeMax();
+    G = { from: monthFirst(today), to: addD(today, -1), label: '이번 달' };
+    $('#asof').textContent = '데이터 기준 ' + kstStamp(D.generatedAt);
+    $('#mode').textContent = email || '잠금 해제';
+    $('#mode').classList.add('live');
+    $('#logout').style.display = email ? '' : 'none';
+    initSel();
+    render();
+  }
+  function showWait(msg) {
+    $('#mode').textContent = '확인 중';
+    $('#app').innerHTML = '<div class="empty" role="status">' + esc(msg) + '</div>';
   }
   function showGate(msg) {
     $('#nav').innerHTML = '';
     $('#selbar').innerHTML = '';
     $('#asof').textContent = '';
     $('#mode').textContent = '잠김';
-    $('#app').innerHTML = '<section class="card" style="max-width:520px;margin:40px auto"><h1>2027 마케팅 대시보드</h1><p class="hint" style="margin:0 0 16px">암호를 입력하면 열립니다. 암호는 저장되지 않으므로 새로고침하면 다시 입력해야 합니다.</p>' +
-      '<form id="gate-form" class="row"><input id="gate-pw" type="password" autocomplete="current-password" placeholder="암호" class="search" style="width:260px"><button class="btn primary" type="submit">열기</button></form>' +
-      '<div id="gate-err" class="hint" style="margin-top:12px;color:#d6392b">' + esc(msg || '') + '</div></section>';
-    setTimeout(function () { var i = document.getElementById('gate-pw'); if (i) i.focus(); }, 0);
+    $('#app').innerHTML = '<section class="card" style="max-width:520px;margin:40px auto"><h1>2027 마케팅 대시보드</h1><p class="hint" style="margin:0 0 16px">likelion.net 회사 계정으로 로그인하면 열립니다. 한 번 로그인하면 12시간 동안 유지됩니다.</p>' +
+      '<a id="gate-login" class="btn primary" href="/api/login" style="display:inline-block;text-decoration:none">Google 계정으로 로그인</a>' +
+      '<div id="gate-err" class="hint" role="alert" style="margin-top:12px;color:#d6392b">' + esc(msg || '') + '</div>' +
+      '<details style="margin-top:16px"><summary class="hint" style="cursor:pointer">암호로 열기</summary><form id="gate-form" class="row" style="margin-top:10px"><input id="gate-pw" type="password" autocomplete="current-password" aria-label="암호" placeholder="암호" class="search" style="width:260px"><button class="btn" type="submit">열기</button></form></details></section>';
   }
+  document.addEventListener('click', async function (e) {
+    var t = e.target.closest && e.target.closest('#gate-login, #logout');
+    if (!t) return;
+    // 보던 탭 주소를 기억했다가 로그인 후 그대로 돌아온다
+    if (t.id === 'gate-login') { try { sessionStorage.setItem('dash2027.hash', location.hash); } catch (x) {} return; }
+    try { var r = await fetch('/api/logout', { method: 'POST' }); if (!r.ok) throw new Error('logout'); location.reload(); }
+    catch (x) { t.textContent = '로그아웃 실패, 다시 시도'; }
+  });
   document.addEventListener('submit', async function (e) {
     if (!e.target || e.target.id !== 'gate-form') return;
     e.preventDefault();
@@ -1578,15 +1611,9 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     if (!pw) { err.textContent = '암호를 입력해 주세요.'; return; }
     err.textContent = '확인 중...';
     try {
-      D = prepGA4(await unlock(pw));
+      var data = await unlock(pw);
       pw = ''; if (input) input.value = '';
-      DMAX = computeMax();
-      G = { from: monthFirst(today), to: addD(today, -1), label: '이번 달' };
-      $('#asof').textContent = '데이터 기준 ' + kstStamp(D.generatedAt);
-      $('#mode').textContent = '잠금 해제';
-      $('#mode').classList.add('live');
-      initSel();
-      render();
+      enter(data, '');
     } catch (x) {
       err.textContent = '암호가 맞지 않거나 데이터를 불러오지 못했습니다.';
     }
@@ -1620,7 +1647,22 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
   });
   (function start() {
     if (window.__ENC) META = window.__ENC;
-    showGate('');
+    var LOGIN_MSG = { denied: 'likelion.net 회사 계정만 열 수 있습니다. 다른 계정으로 다시 로그인해 주세요.', expired: '로그인 시간이 지났습니다. 다시 로그인해 주세요.', failed: '로그인하지 못했습니다. 다시 시도해 주세요.' };
+    var code = new URLSearchParams(location.search).get('login');
+    if (code) history.replaceState(null, '', location.pathname + location.hash);
+    showWait('로그인 확인 중');
+    (async function () {
+      var me = null;
+      try { var r = await fetch('/api/key', { cache: 'no-store' }); if (r.ok) me = await r.json(); } catch (x) {}
+      if (!me) return showGate(LOGIN_MSG[code] || '');
+      try {
+        var h = sessionStorage.getItem('dash2027.hash'); sessionStorage.removeItem('dash2027.hash');
+        if (h && !location.hash) history.replaceState(null, '', location.pathname + h);
+      } catch (x) {}
+      showWait('데이터를 불러오는 중');
+      try { enter(await unlockByLogin(), me.email); }
+      catch (x) { showGate('데이터를 불러오지 못했습니다. 새로고침해 주세요.'); }
+    })();
   })();
 })();
 </script>
