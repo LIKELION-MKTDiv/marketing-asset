@@ -23,6 +23,11 @@ UNTIL = today.strftime("%Y/%m/%d")
 SPREADSHEET_ID = "1Nqsc6xvHu-V1u7jyAgPvS1il0jIs9LK6cGRs4f98Qro"
 TARGET_SHEET_NAME = "[RAW] 매체 데이터"
 
+# 💡 2026 시트 업데이트 종료일 (아래 직접 실행에만 적용. 2027 적재는 영향 없음)
+LAST_DAY_2026 = date(2026, 12, 31)
+CLOSING = False   # 2027-01-01 마감 실행이면 True
+FAILED = []       # 이번 실행에서 실패한 매체
+
 # 슬랙 웹훅 URL
 SLACK_WEBHOOK_URL = os.environ["SLACK_WEBHOOK_URL"]
 
@@ -690,7 +695,13 @@ def main():
         try:
             df = f()
             if not df.empty: all_dfs.append(df)
-        except Exception as e: print(f"⚠️ 매체 수집 실패: {e}")
+        except Exception as e:
+            print(f"⚠️ 매체 수집 실패: {e}")
+            FAILED.append(str(e))
+
+    # 💡 마감 실행에서 한 매체라도 실패하면 시트를 건드리지 않음 (그 매체의 12월 데이터가 빠진 채 끝나는 것 방지)
+    if CLOSING and FAILED:
+        return print("❌ 마감 실행 중 수집 실패. 시트의 기존 12월 데이터를 그대로 둡니다.")
 
     if not all_dfs: return print("❌ 수집된 데이터 없음.")
 
@@ -742,5 +753,20 @@ def main():
 if __name__ == "__main__":
     # 💡 2026 시트 업데이트는 2026-12-28부터 슬랙을 보내지 않음 (완료·실패 모두)
     #    2027 적재(main_bq_2027.py)는 이 파일을 불러와 쓰므로 영향 없이 실패 알림을 보냄
-    send_slack_message = lambda message: print(f"[슬랙 생략] {message}")
-    main()
+    def send_slack_message(message):
+        print(f"[슬랙 생략] {message}")
+        if message.startswith("❌"):
+            FAILED.append(message)
+
+    if today > LAST_DAY_2026 + timedelta(days=1):
+        # 💡 그대로 실행하면 1월 데이터가 시트의 12월 데이터를 덮어쓰므로 아무것도 하지 않음
+        print(f"⏹️ 2026 시트 업데이트는 {LAST_DAY_2026}까지입니다. 시트를 변경하지 않고 종료합니다.")
+    else:
+        if today > LAST_DAY_2026:
+            # 💡 2027-01-01 하루만: 12/31 하루치를 끝까지 채우는 마감 실행 (12월만 수집)
+            CLOSING = True
+            SINCE, UNTIL = "2026/12/01", "2026/12/31"
+            print(f"🏁 2026 마감 실행 ({SINCE} ~ {UNTIL})")
+        main()
+        if CLOSING and FAILED:
+            raise SystemExit(1)
