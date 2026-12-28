@@ -3,7 +3,7 @@
 // 매 실행마다 원천을 새로 읽어서 전부 다시 만든다. 이전 배포본에서 이어받는 것은 imageKey와 7일보다 오래된 GA4 집계뿐이다.
 //  1) 매체 (2026-12-01 이후): 2027 시트 수기 탭 > 대행사 탭 > BigQuery raw_media_api. 같은 날짜, 캠페인이면 앞의 것만 사용
 //     매체 (2026-11-30 이전): BigQuery raw_media_2026 (고정 이력)
-//  2) 지원자, 프로필, 자소서 작성 여부, HRD넷 확정: 2027 시트 (개인정보는 집계 후 버림)
+//  2) 지원자, 프로필, 자소서 작성 여부: CFG.adminSource가 가리키는 어드민 탭, HRD넷 확정: 2027 시트 (개인정보는 집계 후 버림)
 //  3) GA4 캠페인 전환(utm 기준), 퍼널: BigQuery analytics 데이터세트
 //  4) 캠페인 매핑, 과정 목록: 2027 시트 인덱스 탭 (인덱스에 없는 캠페인은 제외하고 로그에 표시)
 //  5) 암호화 후 --deploy 이면 Vercel 배포
@@ -21,7 +21,14 @@ const CFG = {
   bqLocation: 'asia-northeast3',
   inputSheetId: '1DvwPl1b5A7RlbSCa_XZzCdI_WJi5ybDBK3_3n6DYbWc',
   // 탭 이름이 바뀌어도 읽히도록 gid로 찾는다
-  gid: { index: 0, target: 1471919737, manual: 775594573, agency: 528275245, admin: 378981100 },
+  gid: { index: 0, target: 1471919737, manual: 775594573, agency: 528275245 },
+  // 지원자 원본. 2027 어드민 탭이 2026-12-23 이후 멈춰서 임시로 2026 운영 시트를 읽는다.
+  // 되돌릴 때: 2027 탭의 일자별·과정별 건수가 2026과 맞는지 확인한 뒤 adminSource를 '2027'로 바꾼다
+  adminSource: '2026',
+  adminTabs: {
+    2027: { sheetId: '1DvwPl1b5A7RlbSCa_XZzCdI_WJi5ybDBK3_3n6DYbWc', gid: 378981100, name: '어드민 지원자 시트' },
+    2026: { sheetId: '1Nqsc6xvHu-V1u7jyAgPvS1il0jIs9LK6cGRs4f98Qro', gid: 462473255, name: '어드민 지원자 시트 (2026 시트, 임시)' },
+  },
   dataset: 'mkt_dashboard_test',
   ga4Dataset: 'analytics_465855462',
   mediaFrom: '2026-12-01',
@@ -184,6 +191,13 @@ function buildClasses({ targetRows, idx }) {
     });
   });
   return { classes: out, duplicates: dups };
+}
+
+// 2026 운영 시트에는 2025년 12월부터의 지원자가 함께 있어 2027 시트와 같은 기간(mediaFrom 이후 지원시작)만 남긴다
+function adminRowsSince(rows, from) {
+  const i = (rows[0] || []).findIndex((h) => String(h).trim() === '최초작성일');
+  if (i < 0) throw new Error('어드민 탭에 열이 없습니다: 최초작성일');
+  return rows.filter((r, n) => n === 0 || (isoDate(cell(r, i)) || '') >= from);
 }
 
 // 지원자: 어드민 탭을 헤더 이름으로 읽고 집계값만 남긴다. 이메일은 테스트 판별에만, user_id는 중복 제거에만 쓴다.
@@ -352,7 +366,7 @@ function buildSources(src, ap, base, nowKst) {
     sheet('agency', '대행사 매체 시트', agency, maxDate(agency)),
     sheet('manual', '수기 매체 시트', manual, maxDate(manual)),
     { key: 'ga4', name: 'GA4', kind: 'ga4', updated_at: src.ga4LastEvent, data_to: (src.ga4LastEvent || '').slice(0, 10) || null },
-    sheet('admin', '어드민 지원자 시트', [ap.applicant, ap.applicantProfile, ap.essayFlag], ap.stats.maxStart || null),
+    sheet('admin', CFG.adminTabs[CFG.adminSource].name, [ap.applicant, ap.applicantProfile, ap.essayFlag], ap.stats.maxStart || null),
   ];
 }
 
@@ -484,9 +498,15 @@ async function loadSources(token, base, today) {
     if (!t) throw new Error('2027 시트에서 탭을 찾지 못했습니다: gid ' + CFG.gid[k]);
     return sheetValues(token, CFG.inputSheetId, `'${t.replace(/'/g, "''")}'!${cols}`);
   };
+  const adminTab = async () => {
+    const a = CFG.adminTabs[CFG.adminSource];
+    const t = (await sheetTitles(token, a.sheetId)).get(a.gid);
+    if (!t) throw new Error(a.name + ' 탭을 찾지 못했습니다: gid ' + a.gid);
+    return adminRowsSince(await sheetValues(token, a.sheetId, `'${t.replace(/'/g, "''")}'!A1:AG`), CFG.mediaFrom);
+  };
   const ga4From = ga4Start(base, today);
   const [indexRows, targetRows, manualRows, agencyRows, adminRows, hist, api, gc, gf, apiLoad, ga4Last, routeRows] = await Promise.all([
-    tab('index', 'A1:E'), tab('target', 'A1:P'), tab('manual', 'A1:H'), tab('agency', 'A1:H'), tab('admin', 'A1:AG'),
+    tab('index', 'A1:E'), tab('target', 'A1:P'), tab('manual', 'A1:H'), tab('agency', 'A1:H'), adminTab(),
     bqQuery(token, '2026 이력', mediaSql('raw_media_2026', 'report_date', `report_date < DATE '${CFG.mediaFrom}'`)),
     bqQuery(token, 'API 매체', mediaSql('raw_media_api', 'date', `date >= DATE '${CFG.mediaFrom}'`)),
     bqQuery(token, 'GA4 캠페인', sqlGa4Campaign(ga4From)),
