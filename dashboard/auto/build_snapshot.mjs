@@ -53,6 +53,25 @@ const CFG = {
   maxCostChangeRatio: 0.15,
 };
 
+// ---------- 재시도 ----------
+// 일시 오류(네트워크, 429, 5xx)는 10초, 20초, 40초, 80초 간격으로 4회 다시 시도한다 (2026 매체 수집과 같은 방식)
+async function fetch(url, init = {}) {
+  for (let n = 1; ; n++) {
+    let why;
+    try {
+      const res = await globalThis.fetch(url, { signal: AbortSignal.timeout(150000), ...init });
+      if (n > 4 || (res.status !== 429 && res.status < 500)) return res;
+      why = 'HTTP ' + res.status;
+    } catch (e) {
+      why = e.cause?.code || e.message;
+      if (n > 4) throw new Error(`재시도 4회 후에도 실패: ${new URL(url).host} ${why}`);
+    }
+    const wait = 5 * 2 ** n;
+    console.log(`일시 오류(${new URL(url).host} ${why}), ${wait}초 후 재시도 ${n}/4`);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+  }
+}
+
 // ---------- 인자 ----------
 function parseArgs(argv) {
   const o = { deploy: false };
@@ -60,7 +79,8 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--deploy') o.deploy = true;
     else if (a === '--out') o.out = argv[++i];
-    else if (a === '--notify') o.notify = true;
+    else if (a === '--notify') o.notify = true; // 완료 알림
+    else if (a === '--alert') o.alert = true; // 실패 알림
   }
   if (!o.out) throw new Error('--out 폴더가 필요합니다');
   return o;
@@ -404,6 +424,9 @@ function assemble(src, base, today) {
     ga4: { from: src.ga4From, maxDate: maxOf(ga4Campaign), btn: sum(ga4Campaign, (r) => r[4]), pv: sum(ga4Campaign, (r) => r[5]), complete: sum(ga4Campaign, (r) => r[8]), funnelRows: ga4Funnel.length },
     applicantRoutes: { rows: applicantRoutes.length, types: routeTypes },
     sources: sources.map((s) => [s.name, s.updated_at, s.data_to].join(' | ')),
+    // 12시간 넘게 새로 수집되지 않은 API 매체 (하루 4번 수집하므로 연속 실패를 뜻한다)
+    staleApi: sources.filter((s) => s.kind === 'api' && Date.now() - Date.parse(s.updated_at.replace(' ', 'T') + ':00+09:00') > 12 * 3600e3)
+      .map((s) => `${s.name.split(' · ')[1]} ${s.updated_at.slice(5)} 이후 수집 안 됨`),
     classDaily: { rows: classDaily.length, from: classDaily.reduce((m, r) => (r.date < m ? r.date : m), '9999'), cost: sum(classDaily, (r) => r.cost) },
     classes: classes.length, duplicateClassRows: duplicates, mediaCostNew: costNew, mediaCostBase: costBase, mediaCostChangeRatio: Number(change.toFixed(4)),
   };
@@ -579,13 +602,14 @@ async function vercelDeploy(token, files) {
 }
 
 // ---------- 슬랙 알림 (2026 매체 알림과 같은 형식) ----------
-let NOTIFY = false;
+let ALERT = false;
 const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 async function postSlack(text) {
   const url = process.env.SLACK_WEBHOOK_URL;
   if (!url) { console.log('슬랙 웹훅 없음, 알림 생략'); return; }
   try {
-    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+    // 같은 메시지가 두 번 가지 않도록 슬랙은 재시도하지 않는다
+    const res = await globalThis.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
     if (!res.ok) console.log('슬랙 알림 실패: ' + res.status);
   } catch (e) { console.log('슬랙 알림 실패: ' + e.message); }
 }
@@ -596,20 +620,20 @@ function buildSuccessMessage(report, d) {
     '안녕하세요, 마케팅 대시보드 API 매체 데이터 업데이트 완료되었습니다.',
     '오류 발생 시 말씀 부탁드립니다. (<@U08SZTAKC5Q>)',
     '',
-    '• 성공여부: 정상 :white_check_mark: (API 매체 데이터 기준)',
+    report.staleApi.length ? `• 성공여부: 확인 필요 :warning: (${report.staleApi.join(', ')})` : '• 성공여부: 정상 :white_check_mark: (API 매체 데이터 기준)',
     `• 완료시간: ${kstNow()}`,
     '• <https://likelion-mkt-dashboard.vercel.app|대시보드 바로가기>',
   ].join('\n');
 }
 
 function buildFailureMessage(err) {
-  return `❌ 마케팅 대시보드 업데이트 실패 (${kstNow()})\n에러: ${err}`;
+  return `❌ 마케팅 대시보드 업데이트 실패 (${kstNow()})\n에러: ${err}\n대시보드에는 직전 업데이트 데이터가 그대로 보입니다.`;
 }
 
 // ---------- 메인 ----------
 async function main() {
   const opt = parseArgs(process.argv.slice(2));
-  NOTIFY = !!opt.notify;
+  ALERT = !!(opt.alert || opt.notify);
   const log = (...a) => console.log(...a);
   await fs.mkdir(opt.out, { recursive: true });
 
@@ -651,6 +675,10 @@ async function main() {
 
 main().catch(async (e) => {
   console.error('실패:', e.message);
-  if (NOTIFY) await postSlack(buildFailureMessage(e.message));
+  if (ALERT) {
+    await postSlack(buildFailureMessage(e.message));
+    // 워크플로의 예비 알림이 같은 실패를 두 번 보내지 않도록 표시
+    if (process.env.RUNNER_TEMP) await fs.writeFile(path.join(process.env.RUNNER_TEMP, 'slack_failure_sent'), '1');
+  }
   process.exit(1);
 });
