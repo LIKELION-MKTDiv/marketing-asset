@@ -22,9 +22,9 @@ const CFG = {
   inputSheetId: '1DvwPl1b5A7RlbSCa_XZzCdI_WJi5ybDBK3_3n6DYbWc',
   // 탭 이름이 바뀌어도 읽히도록 gid로 찾는다
   gid: { index: 0, target: 1471919737, manual: 775594573, agency: 528275245 },
-  // 지원자 원본. 2027 어드민 탭이 2026-12-23 이후 멈춰서 임시로 2026 운영 시트를 읽는다.
-  // 되돌릴 때: 2027 탭의 일자별·과정별 건수가 2026과 맞는지 확인한 뒤 adminSource를 '2027'로 바꾼다
-  adminSource: '2026',
+  // 지원자 원본. 2026-12-01 이후는 2027 어드민 탭, 그 전 지원자는 2026 시트에서 읽는다.
+  // 2027 탭이 다시 멈추면 '2026'으로 바꿔 2026 시트만 읽을 수 있다
+  adminSource: '2027',
   adminTabs: {
     2027: { sheetId: '1DvwPl1b5A7RlbSCa_XZzCdI_WJi5ybDBK3_3n6DYbWc', gid: 378981100, name: '어드민 지원자 시트' },
     2026: { sheetId: '1Nqsc6xvHu-V1u7jyAgPvS1il0jIs9LK6cGRs4f98Qro', gid: 462473255, name: '어드민 지원자 시트 (2026 시트, 임시)' },
@@ -426,7 +426,9 @@ function assemble(src, base, today) {
     sources: sources.map((s) => [s.name, s.updated_at, s.data_to].join(' | ')),
     // 12시간 넘게 새로 수집되지 않은 API 매체 (하루 4번 수집하므로 연속 실패를 뜻한다)
     staleApi: sources.filter((s) => s.kind === 'api' && Date.now() - Date.parse(s.updated_at.replace(' ', 'T') + ':00+09:00') > 12 * 3600e3)
-      .map((s) => `${s.name.split(' · ')[1]} ${s.updated_at.slice(5)} 이후 수집 안 됨`),
+      .map((s) => `${s.name.split(' · ')[1]} ${s.updated_at.slice(5)} 이후 수집 안 됨`)
+      // 지원자는 매일 들어오므로 어제와 오늘 지원시작이 한 건도 없으면 어드민 시트 연동이 멈춘 것으로 본다
+      .concat(ap.stats.maxStart < addDays(today, -1) ? [`지원자 데이터 ${ap.stats.maxStart.slice(5)} 이후 없음`] : []),
     classDaily: { rows: classDaily.length, from: classDaily.reduce((m, r) => (r.date < m ? r.date : m), '9999'), cost: sum(classDaily, (r) => r.cost) },
     classes: classes.length, duplicateClassRows: duplicates, mediaCostNew: costNew, mediaCostBase: costBase, mediaCostChangeRatio: Number(change.toFixed(4)),
   };
