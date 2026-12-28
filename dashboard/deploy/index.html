@@ -395,10 +395,17 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   var fW = function (v) { return v === null || v === undefined ? '-' : '₩' + won(v); };
   var fN = function (v) { return v === null || v === undefined ? '-' : won(v); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var cohOf = function (c) { var m = (D.classes || []).filter(function (x) { return x.class === c; })[0]; if (FAM27[grp(c)] || (m && m.training_start && m.training_start >= '2027')) return '2027'; return (m && m.cohort) || '2026'; };
+    // 2027 과정 판단: 목표 시트의 모집 기간이나 개강일이 2027년이거나, 날짜가 아직 비어 있는 과정
+    var known = function (c) { if (/^kdt-backendj/.test(c)) return 'BEJV'; if (/^kdt-cld/.test(c)) return 'CLD'; if (/^kdt-aiplus_nlp/.test(c)) return 'AINLP'; var m = c.match(/^kdt-(?:w_)?(acld|nld|acd|fda|rsw|sdv|iot)(?![a-z])/); return m ? m[1].toUpperCase() : ''; };
+    var is27 = function (c) { if (FAM27[known(c)]) return true; var m = D && metaOf(c); if (!m) return false; var ds = [m.start, m.end, m.training_start].filter(Boolean); return !ds.length || ds.some(function (d) { return d >= '2027'; }) || m.cohort === '2027'; };
+    var cohOf = function (c) { return is27(c) ? '2027' : '2026'; };
   var catOf = function (c) { return CATS[1].fam.indexOf(grp(c)) >= 0 || /^kdt-w_/.test(c) ? 'work' : 'job'; };
-  var grp = function (c) { if (/^kdt-backendj/.test(c)) return 'BEJV'; if (/^kdt-cld/.test(c)) return 'CLD'; if (/^kdt-aiplus_nlp/.test(c)) return 'AINLP'; var m = c.match(/^kdt-(?:w_)?(acld|nld|acd|fda|rsw|sdv|iot)(?![a-z])/); return m ? m[1].toUpperCase() : '기타'; };
-  var ord = function (c) { var m = c.match(/-(\d+)(?:th|st|nd|rd)$/); return m ? Number(m[1]) : 0; };
+    // 목록에 없는 새 과정은 코드에서 이름을 만든다 (kdt-abc-1st -> ABC 1기, kdt-w_abc-1st는 재직자 플러그인)
+    var grp = function (c) { var k = known(c); if (k) return k; var m = c.match(/^kdt-(?:w_)?([a-z0-9_]+)-\d+(?:th|st|nd|rd)?$/i); return m && is27(c) ? m[1].toUpperCase() : '기타'; };
+    var ETC = { job: ['BEJV', 'AINLP', '기타'], work: ['기타'] };
+    var famsOf = function (K) { var add = {}; allClasses().forEach(function (c) { var g = grp(c); if (cohOf(c) === '2027' && catOf(c) === K.k && K.fam.indexOf(g) < 0 && ETC[K.k].indexOf(g) < 0) add[g] = 1; }); return K.fam.concat(Object.keys(add).sort()); };
+    var gcmp = function (a, b) { var x = grp(a), y = grp(b), o = function (c, g) { return GORDER[g] === undefined ? (catOf(c) === 'work' ? 9.5 : 5.5) : GORDER[g]; }; return (o(a, x) - o(b, y)) || (x < y ? -1 : x > y ? 1 : 0); };
+  var ord = function (c) { var m = c.match(/-(\d+)(?:th|st|nd|rd)?$/); return m ? Number(m[1]) : 0; };
   var lbl = function (c) { return grp(c) === '기타' ? c : grp(c) + ' ' + ord(c) + '기'; };
   var metaOf = function (c) { for (var i = 0; i < D.classes.length; i++) if (D.classes[i].class === c) return D.classes[i]; return null; };
   var statusOf = function (c) { var m = metaOf(c); if (!m || !m.start) return '기간 미등록'; if (today < m.start) return '모집 예정'; if (today > m.end) return '모집 종료'; return '모집 중'; };
@@ -407,7 +414,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
     var set = {};
     D.classes.forEach(function (m) { set[m.class] = 1; });
     D.classDaily.forEach(function (r) { set[r.class] = 1; });
-    return Object.keys(set).sort(function (a, b) { return (GORDER[grp(a)] - GORDER[grp(b)]) || (ord(a) - ord(b)) || (a < b ? -1 : 1); });
+    return Object.keys(set).sort(function (a, b) { return gcmp(a, b) || (ord(a) - ord(b)) || (a < b ? -1 : 1); });
   };
   var save = function () { try { sessionStorage.setItem('dash2027.sel', JSON.stringify(Array.from(sel))); } catch (e) {} };
   var setSel = function (arr) { sel = new Set(arr); save(); render(); };
@@ -469,7 +476,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
       var rows = D.classDaily.filter(function (r) { return r.class === c && inR(r.date, R); });
       var a = agg(rows), m = metaOf(c) || {};
       return { c: c, a: a, tS: m.target_start || 0, tC: m.target_complete || 0, budget: m.budget || 0, start: m.start, end: m.end, st: statusOf(c), rows: rows };
-    }).sort(function (x, y) { return (GORDER[grp(x.c)] - GORDER[grp(y.c)]) || (ord(x.c) - ord(y.c)); });
+    }).sort(function (x, y) { return gcmp(x.c, y.c) || (ord(x.c) - ord(y.c)); });
   };
   var barChart = function (list, fmt, o) { var rot = fmt === mShort ? ' rot' : ''; o = o || {}; var HH = o.h || 250, MX = o.max || 130;
     var max = Math.max.apply(null, [1].concat(list.map(function (x) { return x.v; })));
@@ -527,7 +534,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   };
 
   var addMonthsDummy = null;
-  function groupList(g, coh) { return allClasses().filter(function (c) { return grp(c) === g && (!coh || cohOf(c) === coh) && matchQ(c); }); }
+  function groupList(g, coh, k) { return allClasses().filter(function (c) { return grp(c) === g && (!coh || cohOf(c) === coh) && (!k || catOf(c) === k) && matchQ(c); }); }
   function matchQ(c) { if (!qVal) return true; var q = qVal.toLowerCase(); return lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0; }
 
   function renderHome() {
@@ -535,17 +542,16 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
     var rec = all.filter(function (c) { return statusOf(c) === '모집 중'; });
     var chip = function (c) { var st = statusOf(c); return '<button class="chip2 st-' + stCls(st) + (sel.has(c) ? ' on' : '') + '" data-act="tog" data-c="' + esc(c) + '"><b>' + esc(lbl(c)) + '</b><span>' + st + '</span></button>'; };
     var groups = ['2026', '2027'].map(function (coh) {
-      var famBox = function (g, list, empty) {
+      var famBox = function (g, list, empty, k) {
         if (!list.length && !empty) return '';
         var allIn = list.length > 0 && list.every(function (c) { return sel.has(c); });
         return '<div class="grp"><div class="grp-h"><h3>' + g + (list.length ? ' (' + list.length + ')' : '') + '</h3>' +
-          (list.length ? '<button class="btn ghost grpbtn" data-act="grpAll" data-g="' + g + '|' + coh + '">' + (allIn ? '전체 해제' : '전체 선택') + '</button>' : '') +
+          (list.length ? '<button class="btn ghost grpbtn" data-act="grpAll" data-g="' + g + '|' + coh + '|' + (k || '') + '">' + (allIn ? '전체 해제' : '전체 선택') + '</button>' : '') +
           '</div><div class="chips">' + (list.map(chip).join('') || '<span class="muted soon">등록 전</span>') + '</div></div>';
       };
       if (coh === '2027') {
         var cats = CATS.map(function (K) {
-          var etc = K.k === 'job' ? ['BEJV', 'AINLP', '기타'] : [];
-          var inner = K.fam.map(function (g) { return famBox(g, groupList(g, coh), !qVal); }).join('') + etc.map(function (g) { return famBox(g, groupList(g, coh).filter(function (c) { return catOf(c) === K.k; }), false); }).join('');
+          var inner = famsOf(K).map(function (g) { return famBox(g, groupList(g, coh, K.k), !qVal, K.k); }).join('') + ETC[K.k].map(function (g) { return famBox(g, groupList(g, coh, K.k), false, K.k); }).join('');
           return inner ? '<div class="cat cat-' + K.k + '"><h3 class="cat-h">' + K.name + '<span>' + K.who + '</span></h3><div class="coh-body">' + inner + '</div></div>' : '';
         }).join('');
         return cats ? '<div class="coh"><h2 class="coh-h">2027 과정</h2>' + cats + '</div>' : '';
@@ -1272,7 +1278,7 @@ var DELTA_ON = false;
   ];
   var CP_HIDE = {};
   try { (JSON.parse(localStorage.getItem('dash2027.cmpHide')) || []).forEach(function (k) { CP_HIDE[k] = 1; }); } catch (e) {}
-  var cpSort = function (list) { return list.slice().sort(function (x, y) { return (GORDER[grp(x)] - GORDER[grp(y)]) || (ord(x) - ord(y)) || (x < y ? -1 : 1); }); };
+  var cpSort = function (list) { return list.slice().sort(function (x, y) { return gcmp(x, y) || (ord(x) - ord(y)) || (x < y ? -1 : 1); }); };
   var cpSide = function (k) {
     if (k === 'A') return { cls: CP.A.cls || Array.from(sel), R: resolve(CP.A.r || G) };
     var A = cpSide('A');
@@ -1638,6 +1644,10 @@ var DELTA_ON = false;
         (inM.length ? '<ul class="cal-l">' + inM.map(function (x) { return '<li><i class="' + barCls(x) + '"></i><b>' + esc(lbl(x.class)) + '</b><span>' + md(x.start) + ' ~ ' + md(x.end) + '</span></li>'; }).join('') + '</ul>' : '') + '</section>';
     };
     var next = list.filter(function (m) { return m.end >= today; });
+    var c27 = D.classes.filter(function (m) { return cohOf(m.class) === '2027' && (CAL.cat === 'all' || catOf(m.class) === CAL.cat); }).sort(function (a, b) { return gcmp(a.class, b.class) || (ord(a.class) - ord(b.class)); });
+    var tbd = c27.filter(function (m) { return !m.start && !m.end; }).map(function (m) { return esc(lbl(m.class)); });
+    // 시트 날짜 오타를 바로 알 수 있게 앞뒤가 맞지 않는 날짜를 알려준다
+    var bad = c27.map(function (m) { var w = !m.start !== !m.end ? '모집 시작일이나 종료일 중 하나가 비어 있음' : m.start && m.end < m.start ? '모집 종료일이 시작일보다 빠름' : m.start && m.training_start && m.training_start < m.start ? '개강일이 모집 시작일보다 빠름' : ''; return w && esc(lbl(m.class)) + ' (' + w + ')'; }).filter(Boolean);
     var dday = function (m) { var pre = today < m.start, n = dayIdx(pre ? m.start : m.end) - dayIdx(today); return (pre ? '시작 ' : '마감 ') + (n ? 'D-' + n : '오늘'); };
     var tbl = next.length ? '<div class="tbl"><table><thead><tr><th class="l">과정</th><th>구분</th><th>상태</th><th>모집 시작</th><th>모집 종료</th><th>모집 일수</th><th>개강</th><th>남은 기간</th></tr></thead><tbody>' + next.map(function (m) {
       var s = statusOf(m.class); return '<tr><td class="l name">' + esc(lbl(m.class)) + '</td><td>' + CATS[catOf(m.class) === 'work' ? 1 : 0].name + '</td><td><span class="cal-st ' + (s === '모집 중' ? 'rec' : 'pre') + '">' + s + '</span></td><td>' + dotDate(m.start) + '</td><td>' + dotDate(m.end) + '</td><td>' + (dayIdx(m.end) - dayIdx(m.start) + 1) + '일</td><td>' + dotDate(m.training_start) + '</td><td>' + dday(m) + '</td></tr>';
@@ -1645,7 +1655,7 @@ var DELTA_ON = false;
     var months = ''; for (var k = 0; k < CAL.months; k++) months += month(ym(k));
     return pageHead('캘린더', '과정별 모집 일정 (2026년 12월 ~ 2027년 12월)') +
       '<section class="card"><div class="card-h"><h2>모집 중, 모집 예정 (' + next.length + ')</h2><div class="segs">' + [['all', '전체']].concat(CATS.map(function (K) { return [K.k, K.name]; })).map(function (x) { return '<button type="button" class="seg' + (CAL.cat === x[0] ? ' on' : '') + '" data-act="calCat" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' + tbl +
-      notes([['일정 기준', '[INDEX] 클래스 별 목표 시트의 모집 시작일, 종료일, 개강일'], ['반영 시각', '시트 입력 후 다음 갱신 (매일 09시, 13시, 18시)']]) + '</section>' +
+      notes((tbd.length ? [['일정 미정', tbd.join(', ')]] : []).concat(bad.length ? [['날짜 확인', bad.join(', ')]] : [], [['일정 기준', '[INDEX] 클래스 별 목표 시트의 모집 시작일, 종료일, 개강일'], ['반영 시각', '시트 입력 후 다음 갱신 (매일 09시, 13시, 18시)']])) + '</section>' +
       '<div class="cal-lg"><span><i class="cal-job"></i>KDT 부트캠프</span><span><i class="cal-work"></i>재직자 플러그인</span><span><i class="cal-job pre"></i><i class="cal-work pre"></i>모집 예정</span><span><i class="cal-job end"></i>모집 종료</span></div>' +
       '<div class="cal-g">' + months + '</div>';
   }
@@ -1666,8 +1676,8 @@ var DELTA_ON = false;
   var chgPanel = function () {
     var q = CHG.q.trim().toLowerCase();
     var all = allClasses();
-    var famOf = function (coh, fams) { return fams.map(function (g) {
-      var list = all.filter(function (c) { return cohOf(c) === coh && grp(c) === g && (!q || lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
+    var famOf = function (coh, fams, k) { return fams.map(function (g) {
+      var list = all.filter(function (c) { return cohOf(c) === coh && grp(c) === g && (!k || catOf(c) === k) && (!q || lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
       if (!list.length) return '';
       return '<div class="chgh">' + g + ' (' + list.length + ')</div>' + list.map(function (c) {
         var on = sel.has(c);
@@ -1677,7 +1687,7 @@ var DELTA_ON = false;
     }).join(''); };
     var body = ['2026', '2027'].map(function (coh) {
       var inner = coh === '2026' ? famOf(coh, ['BEJV', 'CLD', 'AINLP', '기타']) : CATS.map(function (K) {
-        var has = famOf(coh, K.fam.concat(K.k === 'job' ? ['BEJV', 'AINLP', '기타'] : []));
+        var has = famOf(coh, famsOf(K).concat(ETC[K.k]), K.k);
         var none = q ? [] : K.fam.filter(function (g) { return !all.some(function (c) { return cohOf(c) === coh && grp(c) === g; }); });
         return has || none.length ? '<div class="chgcat cat-' + K.k + '"><div class="cat-h">' + K.name + '<span>' + K.who + '</span></div>' + has + (none.length ? '<div class="chgnone">등록 전: ' + none.join(', ') + '</div>' : '') + '</div>' : '';
       }).join('');
@@ -1699,7 +1709,7 @@ var DELTA_ON = false;
     $('#nav').innerHTML = ROUTES.map(function (x) { return '<a href="#/' + x[0] + '" data-route="' + x[0] + '" class="' + (x[0] === 'compare' ? 'cmpbtn ' : '') + (x[0] === r ? 'on' : '') + '">' + x[1] + '</a>'; }).join('');
     if (r === 'compare') $('#selbar').innerHTML = '<div class="selrow">비교 탭의 과정과 기간은 아래에서 선택하세요. 다른 탭에는 영향을 주지 않습니다.</div>';
     else if (r === 'calendar') $('#selbar').innerHTML = '<div class="selrow">캘린더는 선택한 과정, 기간과 관계없이 전체 모집 일정을 보여줍니다.</div>';
-    else $('#selbar').innerHTML = '<div class="selrow"><span class="selhead">선택한 과정</span>' + (Array.from(sel).sort(function (a, b) { return (GORDER[grp(a)] - GORDER[grp(b)]) || (ord(a) - ord(b)); }).map(function (c) { return '<span class="chip2 on" style="padding:3px 4px 3px 10px;cursor:default"><b>' + esc(lbl(c)) + '</b><button class="sel-x" data-act="tog" data-c="' + esc(c) + '">×</button></span>'; }).join('') || '<span class="muted">없음 (과정 변경에서 선택하세요)</span>') + '<span class="chgwrap"><button type="button" class="chg" data-act="chgOpen" aria-expanded="' + (CHG.open ? 'true' : 'false') + '">과정 변경 ▾</button>' + (CHG.open ? chgPanel() : '') + '</span></div>' +
+    else $('#selbar').innerHTML = '<div class="selrow"><span class="selhead">선택한 과정</span>' + (Array.from(sel).sort(function (a, b) { return gcmp(a, b) || (ord(a) - ord(b)); }).map(function (c) { return '<span class="chip2 on" style="padding:3px 4px 3px 10px;cursor:default"><b>' + esc(lbl(c)) + '</b><button class="sel-x" data-act="tog" data-c="' + esc(c) + '">×</button></span>'; }).join('') || '<span class="muted">없음 (과정 변경에서 선택하세요)</span>') + '<span class="chgwrap"><button type="button" class="chg" data-act="chgOpen" aria-expanded="' + (CHG.open ? 'true' : 'false') + '">과정 변경 ▾</button>' + (CHG.open ? chgPanel() : '') + '</span></div>' +
       '<div class="selrow">' + gnbCtl() + '</div>';
     $('#app').innerHTML = RENDER[r]();
     fitKpis();
@@ -1746,7 +1756,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
       else if (a === 'selNone') setSel([]);
       else if (a === 'selAll') setSel(allClasses());
       else if (a === 'grpAll') {
-        var gp = t.getAttribute('data-g').split('|'); var list = groupList(gp[0], gp[1]);
+        var gp = t.getAttribute('data-g').split('|'); var list = groupList(gp[0], gp[1], gp[2]);
         var allIn = list.length && list.every(function (c) { return sel.has(c); });
         var ns = Array.from(sel);
         if (allIn) ns = ns.filter(function (c) { return list.indexOf(c) < 0; });
