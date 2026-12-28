@@ -24,6 +24,8 @@ const CFG = {
   gid: { index: 0, target: 1471919737, manual: 775594573, agency: 528275245 },
   // 지원자 원본. 2026-12-01 이후는 2027 어드민 탭, 그 전 지원자는 2026 시트에서 읽는다.
   // 2027 탭이 다시 멈추면 '2026'으로 바꿔 2026 시트만 읽을 수 있다
+  // 어드민, GA4의 과정 코드가 광고 인덱스의 과정명과 다르면 인덱스 이름으로 맞춘다
+  classAlias: { 'kdt-genaidev-1st': 'HDC랩스' },
   adminSource: '2027',
   adminTabs: {
     2027: { sheetId: '1DvwPl1b5A7RlbSCa_XZzCdI_WJi5ybDBK3_3n6DYbWc', gid: 378981100, name: '어드민 지원자 시트' },
@@ -38,7 +40,7 @@ const CFG = {
   peopleFrom: '2026-12-01',
   ga4From: '2025-12-01',
   ga4RefreshDays: 7,
-  ga4Version: 3,
+  ga4Version: 4,
   // 지원자 유입 경로: 최근 60일 이벤트로 찾고, 지원 후 7일이 지난 건은 이미 찾은 값을 유지한다
   routeFrom: '2026-10-01',
   routeLookbackDays: 60,
@@ -102,6 +104,7 @@ const num = (s) => {
 const norm = (s) => String(s ?? '').replace(/[\s\u00a0]+/g, ' ').trim();
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const classOf = (c) => CFG.classAlias[c] || c;
 const nn = (v) => (v === '' || v === undefined || v === null ? null : v);
 
 function agg(rows, keyFn, init, add) {
@@ -242,7 +245,7 @@ function buildApplicants(adminRows) {
   const rows = adminRows.slice(1).filter((r) => cell(r, C.cls)).map((r) => {
     const cancel = cell(r, C.cancel), g = cell(r, C.gender).toLowerCase(), nk = cell(r, C.naeka).toUpperCase();
     return {
-      cls: cell(r, C.cls), uid: cell(r, C.uid), start: isoDate(cell(r, C.start)), done: isoDate(cell(r, C.done)),
+      cls: classOf(cell(r, C.cls)), uid: cell(r, C.uid), start: isoDate(cell(r, C.start)), done: isoDate(cell(r, C.done)),
       pass: cell(r, C.pass), status: cell(r, C.status), cancelled: cancel !== '', cancelText: cancel,
       test: /test|테스트/i.test(cancel) || /likelion/i.test(cell(r, C.email)),
       gender: ['female', '여', '여성', 'f'].includes(g) ? '여' : ['male', '남', '남성', 'm'].includes(g) ? '남' : '미분류',
@@ -279,9 +282,10 @@ function buildApplicants(adminRows) {
 
 const ROUTE_AT = 11; // applicantRoutes 행에서 유입 구분이 시작되는 위치
 function buildRoutes(people, routeRows, base, today) {
-  const found = new Map(routeRows.map((v) => [v[0] + '|' + v[1], v.slice(2).map((x) => x ?? '')]));
-  const kept = new Map((base.applicantRoutes || []).filter((r) => r[ROUTE_AT] !== '매칭 안 됨').map((r) => [r[3] + '|' + r[0], r.slice(ROUTE_AT)]));
-  const settled = addDays(today, -7);
+  const found = new Map(routeRows.map((v) => [v[0] + '|' + classOf(v[1]), v.slice(2).map((x) => x ?? '')]));
+  const kept = new Map((base.applicantRoutes || []).filter((r) => r[ROUTE_AT] !== '매칭 안 됨').map((r) => [r[3] + '|' + classOf(r[0]), r.slice(ROUTE_AT)]));
+  // 유입 분류 기준(ga4Version)이 바뀌면 지난 건도 새 기준으로 다시 찾는다
+  const settled = base.ga4Version === CFG.ga4Version ? addDays(today, -7) : '';
   return people.map((p) => {
     const k = p[3] + '|' + p[0], old = kept.get(k);
     return [...p, ...((p[1] && p[1] < settled && old) || found.get(k) || old || ['매칭 안 됨', '', '', '', '', '', ''])];
@@ -316,6 +320,8 @@ function ga4Source(columns, from) {
 ev AS (SELECT ${columns} FROM \`${t}.events_*\` WHERE _TABLE_SUFFIX BETWEEN '${s}' AND '20991231'
   UNION ALL SELECT ${columns} FROM \`${t}.events_intraday_*\` WHERE _TABLE_SUFFIX BETWEEN '${s}' AND '20991231' AND _TABLE_SUFFIX NOT IN (SELECT ymd FROM daily))`;
 }
+// 과정 광고 캠페인명: kdt가 들어가거나, HDC랩스처럼 hdc01로 시작한다
+const isCourseUtm = (c) => `(LOWER(${c}) LIKE '%kdt%' OR STARTS_WITH(LOWER(${c}), 'hdc01'))`;
 function sqlGa4Campaign(from) {
   const cols = `DATE(TIMESTAMP_MICROS(event_timestamp),'Asia/Seoul') AS d, event_name AS n, event_timestamp AS t, user_pseudo_id AS p,
     (SELECT ep.value.int_value FROM UNNEST(event_params) ep WHERE ep.key='ga_session_id' LIMIT 1) AS sid,
@@ -324,7 +330,7 @@ function sqlGa4Campaign(from) {
 land AS (SELECT p, sid, d, loc FROM ev WHERE n='page_view' AND REGEXP_CONTAINS(LOWER(loc), r'[?&](utm_campaign|utm_source|utm_medium)=') QUALIFY ROW_NUMBER() OVER (PARTITION BY p, sid ORDER BY t, loc)=1),
 u AS (SELECT p, sid, d, REGEXP_REPLACE(IFNULL(REGEXP_EXTRACT(loc, r'(?i)[?&]utm_campaign=([^&#]*)'),'(none)'), r'(?i)%3b', ';') AS c, IFNULL(REGEXP_EXTRACT(loc, r'(?i)[?&]utm_term=([^&#]*)'),'(none)') AS term, IFNULL(REGEXP_EXTRACT(loc, r'(?i)[?&]utm_content=([^&#]*)'),'(none)') AS cont FROM land),
 lab AS (SELECT p, sid, d, SPLIT(c,';')[SAFE_OFFSET(0)] AS campaign, COALESCE(SPLIT(c,';')[SAFE_OFFSET(1)], term) AS ad_group, COALESCE(SPLIT(c,';')[SAFE_OFFSET(2)], cont) AS ad_content FROM u
-  WHERE LOWER(c) LIKE '%kdt%' AND (NOT REGEXP_CONTAINS(LOWER(c), r'kdtall_|likelionall_|brand|competitors') OR LOWER(c) LIKE 'kdtgm06_google_search_2606_new%' OR LOWER(c) LIKE 'kdtall_google_demandgen_mtp_clickmax_2609_new%')
+  WHERE ${isCourseUtm('c')} AND (NOT REGEXP_CONTAINS(LOWER(c), r'kdtall_|likelionall_|brand|competitors') OR LOWER(c) LIKE 'hdc01_google_search_brand%' OR LOWER(c) LIKE 'kdtgm06_google_search_2606_new%' OR LOWER(c) LIKE 'kdtall_google_demandgen_mtp_clickmax_2609_new%')
   AND NOT REGEXP_CONTAINS(LOWER(c), r'kakao_notice|kakao_talk|kakao_message|kakao_popup|kakao_url_share|bigin|push_content|push_sms|push_notitalk|push_friendtalk|push_mail|push_etc|banner_content|guidebook_popup|applystart|bootcamp_all|likelion_url_share|likelion_popup|likelion_aligo|likelion_push|hrdnet_url_share|prelive|channeltalk'))
 SELECT FORMAT_DATE('%F', lab.d) AS date, IF(campaign LIKE '%naver_search%', ad_group, campaign) AS campaign, ad_group, ad_content,
   COUNTIF(n='kdt_apply_btn_click') AS btn, COUNTIF(n='kdt_apply_pageview') AS pv, COUNTIF(n='kdt_apply_next_btn_click') AS nxt,
@@ -345,7 +351,7 @@ GROUP BY 1,2,3,4`;
 }
 // 지원서(user_id + 과정)별 유입 경로
 //  지원시작 유입: 그 과정의 첫 지원페이지 조회가 일어난 세션의 캠페인
-//  첫유입: 그 user_id가 처음 쓴 기기(user_pseudo_id)의 최초 획득 캠페인 중 kdt 캠페인만 (기존 구글 시트와 같은 정의)
+//  첫유입: 그 user_id가 처음 쓴 기기(user_pseudo_id)의 최초 획득 캠페인 중 kdt, hdc01 캠페인만 (기존 구글 시트와 같은 정의)
 function sqlGa4Routes(from) {
   const ep = (k, t) => `(SELECT ep.value.${t} FROM UNNEST(event_params) ep WHERE ep.key='${k}' LIMIT 1)`;
   const cols = `user_id AS uid, user_pseudo_id AS p, ${ep('ga_session_id', 'int_value')} AS sid, event_timestamp AS t, event_name AS n,
@@ -361,11 +367,11 @@ f AS (SELECT ev.p, ev.sid, ev.t, ev.class_path, su.suid FROM ev JOIN su USING (p
   WHERE n='kdt_apply_pageview' AND host='bootcamp.likelion.net' AND class_path IS NOT NULL AND suid IS NOT NULL
   QUALIFY ROW_NUMBER() OVER (PARTITION BY suid, class_path ORDER BY t)=1),
 fp AS (SELECT uid, p FROM ev WHERE IFNULL(uid,'') != '' GROUP BY 1,2 QUALIFY ROW_NUMBER() OVER (PARTITION BY uid ORDER BY MIN(t))=1),
-ft AS (SELECT ev.uid, ARRAY_AGG(REGEXP_REPLACE(ev.ft, r'(?i)%3b', ';') ORDER BY ev.t LIMIT 1)[OFFSET(0)] AS first_camp FROM ev JOIN fp USING (uid,p) WHERE LOWER(ev.ft) LIKE '%kdt%' GROUP BY 1),
+ft AS (SELECT ev.uid, ARRAY_AGG(REGEXP_REPLACE(ev.ft, r'(?i)%3b', ';') ORDER BY ev.t LIMIT 1)[OFFSET(0)] AS first_camp FROM ev JOIN fp USING (uid,p) WHERE ${isCourseUtm('ev.ft')} GROUP BY 1),
 x AS (SELECT f.*, a.camp AS camp_full, SPLIT(a.camp,';') AS s, a.term AS a_term, a.cont AS a_cont, SPLIT(ft.first_camp,';') AS z FROM f LEFT JOIN acq USING (p,sid) LEFT JOIN ft ON ft.uid=f.suid)
 SELECT suid, class_path,
   CASE WHEN camp_full IS NULL THEN '확인 불가' WHEN STARTS_WITH(camp_full,'(') THEN '광고 외 유입'
-    WHEN LOWER(camp_full) LIKE '%kdt%' AND (NOT REGEXP_CONTAINS(LOWER(camp_full), r'kdtall_|likelionall_|brand|competitors') OR LOWER(camp_full) LIKE 'kdtgm06_google_search_2606_new%' OR LOWER(camp_full) LIKE 'kdtall_google_demandgen_mtp_clickmax_2609_new%')
+    WHEN ${isCourseUtm('camp_full')} AND (NOT REGEXP_CONTAINS(LOWER(camp_full), r'kdtall_|likelionall_|brand|competitors') OR LOWER(camp_full) LIKE 'hdc01_google_search_brand%' OR LOWER(camp_full) LIKE 'kdtgm06_google_search_2606_new%' OR LOWER(camp_full) LIKE 'kdtall_google_demandgen_mtp_clickmax_2609_new%')
       AND NOT REGEXP_CONTAINS(LOWER(camp_full), r'kakao_notice|kakao_talk|kakao_message|kakao_popup|kakao_url_share|bigin|push_content|push_sms|push_notitalk|push_friendtalk|push_mail|push_etc|banner_content|guidebook_popup|applystart|bootcamp_all|likelion_url_share|likelion_popup|likelion_aligo|likelion_push|hrdnet_url_share|prelive|channeltalk') THEN '과정 광고'
     ELSE 'CRM·브랜드 등' END AS route_type,
   CASE WHEN LOWER(s[SAFE_OFFSET(0)]) LIKE '%naver_search%' THEN COALESCE(s[SAFE_OFFSET(1)], a_term) ELSE s[SAFE_OFFSET(0)] END AS campaign,
@@ -413,7 +419,7 @@ function assemble(src, base, today) {
   const routeTypes = applicantRoutes.reduce((m, r) => { m[r[ROUTE_AT]] = (m[r[ROUTE_AT]] || 0) + 1; return m; }, {});
   const sources = buildSources(src, ap, base, kstNow());
   const ga4Campaign = mergeGa4(base.ga4Campaign, src.ga4CampaignRows, src.ga4From);
-  const ga4Funnel = mergeGa4(base.ga4Funnel, src.ga4FunnelRows, src.ga4From);
+  const ga4Funnel = mergeGa4((base.ga4Funnel || []).map((r) => [r[0], classOf(r[1]), ...r.slice(2)]), src.ga4FunnelRows, src.ga4From);
   const sum = (arr, f) => arr.reduce((a, r) => a + (f(r) || 0), 0);
   const maxOf = (arr) => arr.reduce((m, r) => (r[0] > m ? r[0] : m), '');
   const costNew = sum(media.mediaDaily, (r) => r.cost), costBase = sum(base.mediaDaily || [], (r) => r.cost);
@@ -528,7 +534,7 @@ const sqlGa4Last = (from) => `WITH ${ga4Source('event_timestamp AS t', from)}
 SELECT FORMAT_TIMESTAMP('%F %H:%M', TIMESTAMP_MICROS(MAX(t)), 'Asia/Seoul') FROM ev`;
 const toMedia = (v) => ({ date: v[0], campaign: v[1] ?? '', ad_group: v[2] ?? '', content: v[3] ?? '', impressions: Number(v[4]) || 0, clicks: Number(v[5]) || 0, cost: Number(v[6]) || 0 });
 const toCampaign = (v) => [v[0], v[1] ?? '', v[2] ?? '', v[3] ?? '', ...v.slice(4).map(Number)];
-const toFunnel = (v) => [v[0], v[1] ?? '', v[2], v[3], Number(v[4]), Number(v[5])];
+const toFunnel = (v) => [v[0], classOf(v[1] ?? ''), v[2], v[3], Number(v[4]), Number(v[5])];
 
 async function loadSources(token, base, today) {
   const titles = await sheetTitles(token, CFG.inputSheetId);
