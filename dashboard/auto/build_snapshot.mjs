@@ -235,6 +235,26 @@ function joinAdminRows(rows2026, rows2027) {
   return [...old, ...adminRowsSince(rows2027, CFG.mediaFrom).slice(1)];
 }
 
+// 취소 사유 분류. 선택지 3개는 정해진 항목으로, 직접 입력은 위에서부터 먼저 맞는 단어로 나눈다 (대략적인 분류)
+const CANCEL_KINDS = [
+  ['기타', /연락|부재중|알 수 없음|미상|화면 확인|내부 지원|아웃콜|미희망/],
+  ['고민, 개인 사정', /고민|고만|생각해|재고 중|변심|개인 ?(사유|사정)|건강|몸이|입원/],
+  ['내배카, 국비 자격', /내배카|내일배움|kdt|ktd|국비|국취제|국민취업|자비부담|기수강|수강 ?이력|부트캠프 이력/i],
+  ['신청 실수, 재작성', /잘못|실수|착각|클릭미스|자동 신청|인줄 알고|재작성|재제출|다시 ?(쓰|작성|신청)|다시쓰|수정|타 계정/],
+  ['과정 내용, 방식', /직무|진로|맞지 않|난이도|기초지식|비전공|오프라인|온라인|대면|커리큘럼|학습된|개인 공부/],
+  ['멋사 다른 과정, 기수', /다음 ?기수|(백엔드|클라우드|aws|nlp|자연어|유니티|pm|ux).*(지원|희망|예정|신청|변경|진행|기다)|(지원|신청).*(백엔드|클라우드)/i],
+  ['취업, 재직', /취업|취직|구직|인턴|재직|직장|회사|알바/],
+  ['일정, 학업', /일정|학기|휴학|복학|재학|대학|진학|재수|졸업|자격증|전일제|학교|개월|기간/],
+  ['타 부트캠프, 교육', /부트캠프|교육 플랫폼|강의/],
+];
+function cancelKind(text) {
+  const t = String(text).trim();
+  if (t === '해당 부트캠프의 일정 소화 불가') return '일정, 학업';
+  if (t === '다른 부트캠프 지원 희망' || t === '다른 교육 플랫폼 수강 희망') return '타 부트캠프, 교육';
+  const hit = CANCEL_KINDS.find((k) => k[1].test(t));
+  return hit ? hit[0] : '기타';
+}
+
 // 지원자: 어드민 탭을 헤더 이름으로 읽고 집계값만 남긴다. 이메일은 테스트 판별에만, user_id는 중복 제거에만 쓴다.
 function buildApplicants(adminRows) {
   const head = (adminRows[0] || []).map((h) => String(h).trim());
@@ -275,7 +295,11 @@ function buildApplicants(adminRows) {
   const starts = group(real.filter((r) => r.start && r.start >= CFG.adminFrom), (r) => [r.cls, r.start]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
   const dones = group(real.filter((r) => r.done && r.done >= CFG.adminFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
   const cancels = group(real.filter((r) => r.cancelled && r.done && r.done >= CFG.adminFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
-  return { applicant, applicantProfile, essayFlag, starts, dones, cancels, people,
+  // 취소 사유: 원문은 담지 않고 과정, 지원완료일, 분류별 인원만 남긴다 (지원취소 수와 같은 대상)
+  // 같은 사람이 같은 날 같은 과정에 여러 번 지원했으면 처음 한 건만 센다
+  const seen = new Set();
+  const cancelReasons = group(real.filter((r) => { const k = [r.cls, r.done, r.uid].join('|'); return r.cancelled && r.done && r.done >= CFG.adminFrom && !seen.has(k) && seen.add(k); }), (r) => [r.cls, r.done, cancelKind(r.cancelText)]).map(({ k, users }) => [...k, users.size]);
+  return { applicant, applicantProfile, essayFlag, starts, dones, cancels, cancelReasons, people,
     stats: { rows: rows.length, starts: starts.reduce((a, r) => a + r.n, 0), completes: dones.reduce((a, r) => a + r.n, 0),
       maxStart: rows.reduce((m, r) => (r.start && r.start > m ? r.start : m), '') } };
 }
@@ -429,6 +453,7 @@ function assemble(src, base, today) {
     generatedAt: new Date().toISOString(), media: media.stats, applicant: ap.stats,
     ga4: { from: src.ga4From, maxDate: maxOf(ga4Campaign), btn: sum(ga4Campaign, (r) => r[4]), pv: sum(ga4Campaign, (r) => r[5]), complete: sum(ga4Campaign, (r) => r[8]), funnelRows: ga4Funnel.length },
     applicantRoutes: { rows: applicantRoutes.length, types: routeTypes },
+    cancelReasons: ap.cancelReasons.reduce((m, r) => { m[r[2]] = (m[r[2]] || 0) + r[3]; return m; }, {}),
     sources: sources.map((s) => [s.name, s.updated_at, s.data_to].join(' | ')),
     // 12시간 넘게 새로 수집되지 않은 API 매체 (하루 4번 수집하므로 연속 실패를 뜻한다)
     staleApi: sources.filter((s) => s.kind === 'api' && Date.now() - Date.parse(s.updated_at.replace(' ', 'T') + ':00+09:00') > 12 * 3600e3)
@@ -451,7 +476,7 @@ function assemble(src, base, today) {
     ...base, period_from: CFG.adminFrom, generatedAt: report.generatedAt, classes, classDaily,
     mediaDaily: media.mediaDaily, mediaCampaign: media.mediaCampaign, mediaCampDaily: media.mediaCampDaily,
     mediaContent: media.mediaContent, mediaContentDaily: media.mediaContentDaily,
-    applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, hrdConfirmed: buildHrd(src.targetRows),
+    applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, cancelReasons: ap.cancelReasons, hrdConfirmed: buildHrd(src.targetRows),
     sources, applicantRoutes, ga4Campaign, ga4Funnel, ga4FirstApply: [], ga4Version: CFG.ga4Version,
   };
   return { next, report, problems };
