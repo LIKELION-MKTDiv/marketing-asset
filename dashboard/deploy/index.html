@@ -23,6 +23,7 @@ body{font-family:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',
 .tbl th,.tbl td{text-align:center}
 .tbl td.name{font-weight:600}
 .defs{margin-top:12px}
+.defs .fn{margin:0 0 12px}
 .defs summary{padding:10px 0;font-size:13px;color:var(--sub)}
 .tbl td.comp,.tbl th.comp{background:#fff1e6}
 .wk-tbl tr.sumrow td.comp{background:#fbe3d0}
@@ -757,7 +758,8 @@ var DELTA_ON = false;
 
     return pageHead('현황', '선택한 과정 ' + sel.size + '개 합계' + (C && !C.none ? ' (비교: ' + esc(C.text) + ')' : '')) +
       '<section class="card">' + cardHead('sum', '핵심 지표', R) + '<div class="kpis">' + kpis.join('') + '</div></section>' +
-      '<section class="card"><div class="card-h"><h2>과정 별 현황</h2><span class="hint">' + esc(R.text) + '</span></div>' + vtable(pcs, C && !C.none ? perClass(C) : null) + notes([['목표', '과정 목표 시트 기준'], ['HRD넷', '수강 확정 인원 (검토 대기 제외, 기간 선택과 무관한 현재 값)']]) + '</section>' +
+      '<section class="card"><div class="card-h"><h2>과정 별 현황</h2><span class="hint">' + esc(R.text) + '</span></div>' + vtable(pcs, C && !C.none ? perClass(C) : null) + notes([['목표', '과정 목표 시트 기준'], ['HRD넷', '수강 확정 인원 (검토 대기 제외, 기간 선택과 무관한 현재 값)']]) +
+      '<details class="defs"><summary>시그널 기준 보기</summary>' + notes([['판단', '지원시작, 지원완료, HRD넷 등록별로 현재 단가가 목표 단가보다 얼마나 높은지'], ['<span class="sig-ok">양호</span>', '20% 이하 (목표보다 낮은 경우 포함)'], ['<span class="sig-mid">중간</span>', '20% 초과, 50% 이하'], ['<span class="sig-bad">위험</span>', '50% 초과'], ['목표 단가', '총 예산 ÷ 목표 인원'], ['현재 단가', '선택 기간 비용 ÷ 실제 인원'], ['- 표시', '실제 인원이 0명이거나 목표, 예산이 없는 과정'], ['HRD넷', '인원은 누적, 비용은 선택 기간만 반영되어 전체 기간에서 확인 권장']]) + '</details></section>' +
       '<div class="grid-2"><section class="card"><div class="card-h"><h2>일자별 비용</h2></div>' + barChart(dd.map(function (r) { return { l: md(r.date), v: r.cost, part: r.date > today }; }), mShort) + notes([['비용', 'VAT 포함'], dd.some(function (r) { return r.date > today; }) && ['옅은 막대', '오늘 이후 날짜에 예약된 비용']]) + '</section>' +
       trendCard(dd.filter(function (r) { return r.date < today; })) + '</div>' +
       weekCardHtml(R) + '<section class="card"><div class="card-h"><h2>과정 심화 (일자별)</h2><span class="hint">과정명을 누르면 펼쳐집니다</span></div>' + det + notes([['비용', 'VAT 포함'], ['지원완료율', '그날 지원완료 ÷ 그날 지원시작 (100% 초과 가능)']]) + '</section>' + fcHtml;
@@ -994,6 +996,13 @@ var DELTA_ON = false;
       var stv = P.reduce(function (n, r) { return r.ab === ag ? n + r.n : n; }, 0);
       return '<tr><td class="l">' + esc(ag) + '</td>' + ST1.map(function (x) { return cellP(P.reduce(function (n, r) { return r.ab === ag && r.s1 === x ? n + r.n : n; }, 0), stv); }).join('') + '<td>' + won(stv) + '</td></tr>';
     }).join('');
+    // 취소 사유: 지원취소 KPI와 같은 대상 (지원완료일 기준), '기타'는 맨 아래
+    var crS = {}, crN = 0;
+    (D.cancelReasons || []).forEach(function (r) { if (sel.has(r[0]) && inR(r[1], R)) { crS[r[2]] = (crS[r[2]] || 0) + r[3]; crN += r[3]; } });
+    var crK = Object.keys(crS).sort(function (a, b) { return (a === '기타') - (b === '기타') || crS[b] - crS[a]; });
+    var cancelCard = '<section class="card" id="cancelCard"><div class="card-h"><h2>지원취소 사유</h2><span class="hint">지원취소 ' + won(crN) + '명</span></div>' +
+      (crN ? '<div class="funnel">' + crK.map(function (k) { return fstepRow(k, crS[k], crN); }).join('') + '</div>' : '<div class="empty">이 기간에는 지원취소가 없습니다.</div>') +
+      notes([['기준', '지원완료일 (취소한 날짜는 기록되지 않음)'], ['분류', '직접 입력한 사유는 단어로 자동 분류 (참고용)']]) + '</section>';
     return pageHead('지원자', '지원 상태, 지원자 특성, 유입 경로') +
       '<div class="grid-21 kpi-wide"><section class="card">' + cardHead('app', '지원 상태', R) + '<div class="kpis k3">' + kpiHtml + '</div></section>' +
       trendCard(dd) + '</div>' +
@@ -1009,8 +1018,8 @@ var DELTA_ON = false;
       ['남', '여', '미분류'].map(function (k) { return fstepRow(k, gS[k] || 0, totBase); }).join('') + '</div></section>' +
       '<section class="card"><div class="card-h"><h2>내배카 응답</h2><span class="hint">지원시작 기준</span></div><div class="funnel">' +
       fstepRow('YES + NO', ynN, totBase) + fstepRow('미응답, 기타', otherN, totBase) + '</div></section></div>' +
-      '<section class="card"><div class="card-h"><h2>소속 상태 분포</h2><span class="hint">지원시작 기준</span></div><div class="funnel">' +
-      ST1.map(function (k) { return fstepRow(k, s1S[k] || 0, totBase); }).join('') + '</div></section>' +
+      '<div class="grid-2"><section class="card"><div class="card-h"><h2>소속 상태 분포</h2><span class="hint">지원시작 기준</span></div><div class="funnel">' +
+      ST1.map(function (k) { return fstepRow(k, s1S[k] || 0, totBase); }).join('') + '</div></section>' + cancelCard + '</div>' +
       summaryGrid +
       '<section class="card"><div class="card-h"><h2>연령대 × 성별</h2><span class="hint">지원시작 기준</span></div><div class="tbl"><table><thead><tr><th class="l">연령대</th><th>남</th><th>여</th><th>미분류</th><th>지원시작 합계</th><th>지원완료</th><th class="comp">지원완료율</th></tr></thead><tbody>' + cross + '</tbody></table></div>' + notes([['괄호', '같은 연령대 안에서의 비중'], ['지원완료', '완료일 기준, 취소 제외']]) + '</section>' +
       '<section class="card"><div class="card-h"><h2>연령대 × 소속 상태</h2><span class="hint">지원시작 기준</span></div><div class="tbl"><table><thead><tr><th class="l">연령대</th>' + ST1.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '<th>지원시작 합계</th></tr></thead><tbody>' + crossS1 + '</tbody></table></div>' + notes([['괄호', '같은 연령대 안에서의 비중']]) + '</section>' + routeCard(R);
