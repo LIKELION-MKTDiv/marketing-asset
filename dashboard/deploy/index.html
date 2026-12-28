@@ -189,7 +189,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 .card-ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .card-h .card-ctl .hint{margin-left:2px}
 .grp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.grp-h h3{margin:0}
+.grp-h{min-height:28px}.grp-h h3{margin:0}
 .grpbtn{padding:4px 10px;font-size:12px}
 .delta{font-size:11px;font-weight:600;color:var(--sub)}
 .kpi .sub + .sub{margin-top:2px}
@@ -290,11 +290,11 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 @media(max-width:1000px){.grid-3{grid-template-columns:1fr}}
 
   .tcell{display:flex;align-items:center;gap:8px}
-  .thumb{width:40px;height:40px;border-radius:6px;object-fit:cover;flex:none;background:#eee;display:inline-block}
+  .thumb{width:48px;height:48px;border-radius:6px;object-fit:cover;flex:none;background:#eee;display:inline-block}
   .thumb.ph{background:#f0f0f0}
   .hl3{display:flex;flex-direction:column;gap:10px;margin-top:4px}
   .hlc{display:flex;align-items:center;gap:12px;border:1px solid #e3e5e8;border-radius:10px;padding:10px 12px;min-width:0}
-  .hlc .thumb{width:64px;height:64px;border-radius:8px;cursor:zoom-in;flex:none}
+  .hlc .thumb{width:72px;height:90px;border-radius:8px;cursor:zoom-in;flex:none}
   .hl-l{min-width:0;flex:1}
   .hl-k{font-size:12px;color:#888;margin-bottom:2px}
   .hl-n{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -302,6 +302,32 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   .lbox{position:fixed;inset:0;background:rgba(15,15,20,.78);display:flex;align-items:center;justify-content:center;z-index:9999;cursor:zoom-out;padding:24px}
   .lbox img{width:min(720px,90vw);height:auto;border-radius:12px;background:#fff;box-shadow:0 10px 40px rgba(0,0,0,.4)}
   img.thumb{cursor:zoom-in}
+  .tbl tbody td:has(img.thumb){height:56px}.tbl .tcell{gap:7px}.tbl:has(img.thumb) th,.tbl:has(img.thumb) td{padding-left:8px;padding-right:8px}
+  .cat{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .cat-h{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;margin:0 0 12px;color:var(--ink)}
+  .cat-h span{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}
+  .cat-work .cat-h span{background:#eaf2fd;color:#1b62c4}
+  .soon{font-size:12px}
+  .chgcat{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}.chgcat .cat-h{font-size:13px;margin:0 0 4px}
+  .chgnone{font-size:11px;color:var(--sub);margin-top:8px}
+  .cal-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}.cal-g>.card{margin:0;padding:16px}
+  .cal-m.cur{border-color:var(--brand)}
+  .cal-mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal-mh h3{margin:0;font-size:15px}
+  .cal-w{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:min-content;row-gap:2px;min-height:44px;border-top:1px solid #f2f2f2;padding:3px 0 5px;align-content:start}
+  .cal-dow{min-height:0;border:0;font-size:11px;color:var(--sub);text-align:center;padding:0 0 4px}
+  .cal-d{grid-row:1;text-align:center;font-size:12px}.cal-d i{display:inline-block;min-width:20px;line-height:20px;font-style:normal;border-radius:50%}
+  .cal-w .we{color:#9a9a9a}.cal-d.now i{background:var(--ink);color:#fff;font-weight:700}
+  .cal-b{height:17px;line-height:17px;font-size:10.5px;font-weight:600;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:clip;min-width:0}
+  .cal-b.s{border-top-left-radius:5px;border-bottom-left-radius:5px;margin-left:2px}.cal-b.e{border-top-right-radius:5px;border-bottom-right-radius:5px;margin-right:2px}
+  .cal-job{background:var(--brand);color:#fff}.cal-work{background:#1b62c4;color:#fff}
+  .cal-job.pre{background:#ffe0cc;color:#a83f00}.cal-work.pre{background:#d5e5fb;color:#134a96}
+  .cal-job.end,.cal-work.end{background:#e6e6e6;color:#666}
+  .cal-l{list-style:none;margin:10px 0 0;padding:10px 0 0;border-top:1px solid var(--line);display:grid;gap:5px;font-size:12px}.cal-l li{display:flex;align-items:center;gap:7px}.cal-l li span{margin-left:auto;color:var(--sub)}
+  .cal-l i,.cal-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+  .cal-lg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin:0 4px 12px}.cal-lg span{display:inline-flex;align-items:center;gap:6px}
+  .cal-st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}.cal-st.rec{background:var(--ok-soft);color:var(--ok)}
+  @media(max-width:1000px){.cal-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:640px){.cal-g{grid-template-columns:minmax(0,1fr)}}
 .tbl td.hi{font-weight:700}
   .fn{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 12px;margin:12px 0 0;font-size:12px;line-height:1.5;color:var(--sub)}
   .fn dt{font-weight:600;color:var(--ink)}
@@ -350,8 +376,11 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 <script>window.__ENC = null;</script>
 <script>
 (function () {
-  var ROUTES = [['home', '홈'], ['summary', '현황'], ['funnel', '퍼널'], ['applicant', '지원자'], ['media-campaign', '매체'], ['media-content', '콘텐츠'], ['compare', '비교']];
-  var GORDER = { BEJV: 0, CLD: 1, AINLP: 2, '기타': 3 };
+  var ROUTES = [['home', '홈'], ['calendar', '캘린더'], ['summary', '현황'], ['funnel', '퍼널'], ['applicant', '지원자'], ['media-campaign', '매체'], ['media-content', '콘텐츠'], ['compare', '비교']];
+  var GORDER = { RSW: 0, SDV: 1, BEJV: 2, CLD: 3, AINLP: 4, IOT: 5, ACLD: 6, NLD: 7, ACD: 8, FDA: 9, '기타': 10 };
+  // 2027 과정 분류. 과정이 시트에 등록되기 전에도 자리를 보여준다
+  var CATS = [{ k: 'job', name: 'KDT 부트캠프', who: '구직자', fam: ['RSW', 'SDV', 'CLD', 'IOT'] }, { k: 'work', name: '재직자 플러그인', who: '재직자', fam: ['ACLD', 'NLD', 'ACD', 'FDA'] }];
+  var FAM27 = { RSW: 1, SDV: 1, IOT: 1, ACLD: 1, NLD: 1, ACD: 1, FDA: 1 };
   var D = null, sel = new Set(), qVal = '', mcQ = '', mtQ = '', rtQ = '', CUR = null, COH_OPEN = { '2026': false, '2027': true };
   var G = {}, CMP = { mode: 'none' }, LOC = {}, PK = null;
   var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -366,8 +395,9 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   var fW = function (v) { return v === null || v === undefined ? '-' : '₩' + won(v); };
   var fN = function (v) { return v === null || v === undefined ? '-' : won(v); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var cohOf = function (c) { var m = (D.classes || []).filter(function (x) { return x.class === c; })[0]; return (m && m.cohort) || '2026'; };
-  var grp = function (c) { if (/^kdt-backendj/.test(c)) return 'BEJV'; if (/^kdt-cld/.test(c)) return 'CLD'; if (/^kdt-aiplus_nlp/.test(c)) return 'AINLP'; if (/^kdt-w_acld/.test(c)) return 'ACLD'; if (/^kdt-rsw/.test(c)) return 'RSW'; return '기타'; };
+  var cohOf = function (c) { var m = (D.classes || []).filter(function (x) { return x.class === c; })[0]; if (FAM27[grp(c)] || (m && m.training_start && m.training_start >= '2027')) return '2027'; return (m && m.cohort) || '2026'; };
+  var catOf = function (c) { return CATS[1].fam.indexOf(grp(c)) >= 0 || /^kdt-w_/.test(c) ? 'work' : 'job'; };
+  var grp = function (c) { if (/^kdt-backendj/.test(c)) return 'BEJV'; if (/^kdt-cld/.test(c)) return 'CLD'; if (/^kdt-aiplus_nlp/.test(c)) return 'AINLP'; var m = c.match(/^kdt-(?:w_)?(acld|nld|acd|fda|rsw|sdv|iot)(?![a-z])/); return m ? m[1].toUpperCase() : '기타'; };
   var ord = function (c) { var m = c.match(/-(\d+)(?:th|st|nd|rd)$/); return m ? Number(m[1]) : 0; };
   var lbl = function (c) { return grp(c) === '기타' ? c : grp(c) + ' ' + ord(c) + '기'; };
   var metaOf = function (c) { for (var i = 0; i < D.classes.length; i++) if (D.classes[i].class === c) return D.classes[i]; return null; };
@@ -505,20 +535,28 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
     var rec = all.filter(function (c) { return statusOf(c) === '모집 중'; });
     var chip = function (c) { var st = statusOf(c); return '<button class="chip2 st-' + stCls(st) + (sel.has(c) ? ' on' : '') + '" data-act="tog" data-c="' + esc(c) + '"><b>' + esc(lbl(c)) + '</b><span>' + st + '</span></button>'; };
     var groups = ['2026', '2027'].map(function (coh) {
-      var fam = ['BEJV', 'CLD', 'AINLP', 'ACLD', 'RSW', '기타'].map(function (g) {
-        var list = groupList(g, coh); if (!list.length) return '';
+      var famBox = function (g, list, empty) {
+        if (!list.length && !empty) return '';
         var allIn = list.length > 0 && list.every(function (c) { return sel.has(c); });
-        return '<div class="grp"><div class="grp-h"><h3>' + g + ' (' + list.length + ')</h3>' +
+        return '<div class="grp"><div class="grp-h"><h3>' + g + (list.length ? ' (' + list.length + ')' : '') + '</h3>' +
           (list.length ? '<button class="btn ghost grpbtn" data-act="grpAll" data-g="' + g + '|' + coh + '">' + (allIn ? '전체 해제' : '전체 선택') + '</button>' : '') +
-          '</div><div class="chips">' + (list.map(chip).join('') || '<span class="muted">해당 없음</span>') + '</div></div>';
-      }).join('');
-      if (coh === '2027') return '<div class="coh"><h2 class="coh-h">2027 과정</h2><div class="coh-body">' + fam + '</div></div>';
+          '</div><div class="chips">' + (list.map(chip).join('') || '<span class="muted soon">등록 전</span>') + '</div></div>';
+      };
+      if (coh === '2027') {
+        var cats = CATS.map(function (K) {
+          var etc = K.k === 'job' ? ['BEJV', 'AINLP', '기타'] : [];
+          var inner = K.fam.map(function (g) { return famBox(g, groupList(g, coh), !qVal); }).join('') + etc.map(function (g) { return famBox(g, groupList(g, coh).filter(function (c) { return catOf(c) === K.k; }), false); }).join('');
+          return inner ? '<div class="cat cat-' + K.k + '"><h3 class="cat-h">' + K.name + '<span>' + K.who + '</span></h3><div class="coh-body">' + inner + '</div></div>' : '';
+        }).join('');
+        return cats ? '<div class="coh"><h2 class="coh-h">2027 과정</h2>' + cats + '</div>' : '';
+      }
+      var fam = ['BEJV', 'CLD', 'AINLP', '기타'].map(function (g) { return famBox(g, groupList(g, coh), false); }).join('');
       var cnt = allClasses().filter(function (c) { return cohOf(c) === coh && matchQ(c); }).length;
       var open = COH_OPEN[coh] || !!qVal;
       return '<div class="coh"><button class="coh-tg" aria-expanded="' + open + '" data-act="cohTog" data-c="' + coh + '"><span class="chev">▼</span>' + coh + ' 과정 <span class="cnt">(' + cnt + '개)</span></button>' + (open ? '<div class="coh-body">' + fam + '</div>' + notes([['BEJV', 'backendj'], ['CLD', 'cld'], ['AINLP', 'aiplus_nlp'], ['기타', '성장 과정, kna01, HDC랩스, 2027KDT 등'], ['모집 중', '오늘이 과정 목표 시트의 모집 기간에 포함된 과정'], ['전체 선택', '검색 결과에 보이는 과정만 선택']]) : '') + '</div>';
     }).join('');
     return '<section class="card hero"><h1>보고 싶은 과정을 골라 주세요</h1>' +
-      '<p>모집 중인 과정이 기본으로 선택됩니다. 선택한 과정은 비교 탭을 제외한 모든 탭에 적용됩니다.</p>' +
+      '<p>모집 중인 과정이 기본으로 선택됩니다. 선택한 과정은 캘린더, 비교 탭을 제외한 모든 탭에 적용됩니다.</p>' +
       '<div class="row"><button class="btn" data-act="selRec">모집 중만 선택</button><button class="btn ghost" data-act="selNone">전체 해제</button><button class="btn ghost" data-act="selAll">전체 선택</button><a class="btn primary" href="#/summary">선택한 과정 현황 보기 →</a></div></section>' +
       '<section class="card"><div class="card-h"><h2>지금 모집 중 (' + rec.length + ')</h2><span class="hint">기준일 ' + today + '</span></div><div class="chips">' + (rec.map(chip).join('') || '<div class="empty">오늘 모집 중인 과정이 없습니다.</div>') + '</div></section>' +
       '<section class="card"><div class="card-h"><h2>과정별 선택</h2><input class="search" id="q" placeholder="과정 또는 과정 검색 (예: CLD, 10기)" value="' + esc(qVal) + '"></div><div class="groups">' + groups + '</div></section>' + srcCard();
@@ -1275,10 +1313,13 @@ var DELTA_ON = false;
     var q = CP_Q.trim().toLowerCase(), all = allClasses();
     var body = ['2027', '2026'].map(function (coh) {
       var list = all.filter(function (c) { return cohOf(c) === coh && (!q || lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
-      return list.length ? '<div class="chgh">' + coh + ' 과정 (' + list.length + ')</div>' + list.map(function (c) {
+      var row = function (c) {
         var on = cls.indexOf(c) >= 0;
         return '<div class="chgrow"><button type="button" id="cpt-' + esc(c) + '" class="chgtick' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="cpTog" data-k="' + k + '" data-c="' + esc(c) + '"><span class="chgbox">' + (on ? '✓' : '') + '</span><b>' + esc(lbl(c)) + '</b><span class="chgst">' + statusOf(c) + '</span></button></div>';
-      }).join('') : '';
+      };
+      if (!list.length) return '';
+      if (coh === '2026') return '<div class="chgh">' + coh + ' 과정 (' + list.length + ')</div>' + list.map(row).join('');
+      return CATS.map(function (K) { var L = list.filter(function (c) { return catOf(c) === K.k; }); return L.length ? '<div class="chgh">2027 ' + K.name + ' (' + L.length + ')</div>' + L.map(row).join('') : ''; }).join('');
     }).join('');
     return '<div class="chgpop cppop" role="dialog" aria-label="비교 ' + k + ' 과정 선택"><input type="search" id="cpq" class="search" style="width:100%;box-sizing:border-box;margin-bottom:8px" placeholder="과정 검색" value="' + esc(CP_Q) + '">' +
       '<div class="chgacts"><button type="button" class="btn ghost" data-act="cpNone" data-k="' + k + '">전체 해제</button></div>' + (body || '<div class="empty">검색 결과가 없습니다.</div>') + '</div>';
@@ -1563,7 +1604,53 @@ var DELTA_ON = false;
       '<section class="card"><div class="card-h"><h2>소재 별 유입 효율</h2><span class="hint">' + esc(M) + ', 전체 기간</span></div><div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">소재</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + iTr + '</tbody></table></div></section>';
   }
 
-  var RENDER = { home: renderHome, summary: renderSummary, funnel: renderFunnel, applicant: renderApplicant, compare: renderCompare, 'media-campaign': renderMediaCampaign, 'media-content': renderMediaContent };
+  // ---------- 캘린더: 과정 목표 시트의 모집 시작일, 종료일 ----------
+  var CAL = { from: '2026-12', months: 13, cat: 'all' };
+  function renderCalendar() {
+    var first = CAL.from + '-01';
+    var ym = function (i) { var d = new Date(first + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + i); return d.toISOString().slice(0, 7); };
+    var lastDay = function (m) { var d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); };
+    var end = lastDay(ym(CAL.months - 1));
+    var all = D.classes.filter(function (m) { return m.start && m.end && m.start <= m.end && m.end >= first && m.start <= end; })
+      .sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : a.end < b.end ? -1 : 1; });
+    var list = all.filter(function (m) { return CAL.cat === 'all' || catOf(m.class) === CAL.cat; });
+    // 겹치는 과정은 줄을 나눈다. 한 과정은 모든 달에서 같은 줄을 쓴다
+    var lanes = [], laneOf = {};
+    list.forEach(function (m) { var i = 0; while (lanes[i] && lanes[i] >= m.start) i++; lanes[i] = m.end; laneOf[m.class] = i; });
+    var barCls = function (m) { var s = statusOf(m.class); return 'cal-' + catOf(m.class) + (s === '모집 종료' ? ' end' : s === '모집 예정' ? ' pre' : ''); };
+    var tip = function (m) { return lbl(m.class) + ' 모집 ' + dotDate(m.start) + ' ~ ' + dotDate(m.end) + (m.training_start ? ', 개강 ' + dotDate(m.training_start) : ''); };
+    var month = function (m) {
+      var a = m + '-01', z = lastDay(m), inM = list.filter(function (x) { return x.start <= z && x.end >= a; });
+      var weeks = '', w = mondayOf(a);
+      while (w <= z) {
+        var we = addD(w, 6), wk = inM.filter(function (x) { return x.start <= we && x.end >= w && x.start <= z && x.end >= a; });
+        var used = wk.map(function (x) { return laneOf[x.class]; }).sort(function (p, q) { return p - q; });
+        var days = ''; for (var i = 0; i < 7; i++) { var d = addD(w, i), on = d >= a && d <= z; days += '<span class="cal-d' + (on && d === today ? ' now' : '') + (i > 4 ? ' we' : '') + '" style="grid-column:' + (i + 1) + '">' + (on ? '<i>' + Number(d.slice(8)) + '</i>' : '') + '</span>'; }
+        var bars = wk.map(function (x) {
+          var s = x.start > w ? x.start : w; if (s < a) s = a; var e = x.end < we ? x.end : we; if (e > z) e = z; if (s > e) return '';
+          var c1 = dayIdx(s) - dayIdx(w) + 1, c2 = dayIdx(e) - dayIdx(w) + 2;
+          return '<span class="cal-b ' + barCls(x) + (s === x.start ? ' s' : '') + (e === x.end ? ' e' : '') + '" title="' + esc(tip(x)) + '" style="grid-column:' + c1 + '/' + c2 + ';grid-row:' + (used.indexOf(laneOf[x.class]) + 2) + '">' + (c2 - c1 >= 2 ? esc(lbl(x.class)) : '') + '</span>';
+        }).join('');
+        weeks += '<div class="cal-w">' + days + bars + '</div>'; w = addD(w, 7);
+      }
+      return '<section class="card cal-m' + (m === today.slice(0, 7) ? ' cur' : '') + '"><div class="cal-mh"><h3>' + Number(m.slice(0, 4)) + '년 ' + Number(m.slice(5)) + '월</h3><span class="hint">' + (inM.length ? '모집 ' + inM.length + '개' : '일정 없음') + '</span></div>' +
+        '<div class="cal-w cal-dow">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (x, i) { return '<span class="' + (i > 4 ? 'we' : '') + '">' + x + '</span>'; }).join('') + '</div>' + weeks +
+        (inM.length ? '<ul class="cal-l">' + inM.map(function (x) { return '<li><i class="' + barCls(x) + '"></i><b>' + esc(lbl(x.class)) + '</b><span>' + md(x.start) + ' ~ ' + md(x.end) + '</span></li>'; }).join('') + '</ul>' : '') + '</section>';
+    };
+    var next = list.filter(function (m) { return m.end >= today; });
+    var dday = function (m) { var pre = today < m.start, n = dayIdx(pre ? m.start : m.end) - dayIdx(today); return (pre ? '시작 ' : '마감 ') + (n ? 'D-' + n : '오늘'); };
+    var tbl = next.length ? '<div class="tbl"><table><thead><tr><th class="l">과정</th><th>구분</th><th>상태</th><th>모집 시작</th><th>모집 종료</th><th>모집 일수</th><th>개강</th><th>남은 기간</th></tr></thead><tbody>' + next.map(function (m) {
+      var s = statusOf(m.class); return '<tr><td class="l name">' + esc(lbl(m.class)) + '</td><td>' + CATS[catOf(m.class) === 'work' ? 1 : 0].name + '</td><td><span class="cal-st ' + (s === '모집 중' ? 'rec' : 'pre') + '">' + s + '</span></td><td>' + dotDate(m.start) + '</td><td>' + dotDate(m.end) + '</td><td>' + (dayIdx(m.end) - dayIdx(m.start) + 1) + '일</td><td>' + dotDate(m.training_start) + '</td><td>' + dday(m) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '<div class="empty">모집 중이거나 예정된 과정이 없습니다.</div>';
+    var months = ''; for (var k = 0; k < CAL.months; k++) months += month(ym(k));
+    return pageHead('캘린더', '과정별 모집 일정 (2026년 12월 ~ 2027년 12월)') +
+      '<section class="card"><div class="card-h"><h2>모집 중, 모집 예정 (' + next.length + ')</h2><div class="segs">' + [['all', '전체']].concat(CATS.map(function (K) { return [K.k, K.name]; })).map(function (x) { return '<button type="button" class="seg' + (CAL.cat === x[0] ? ' on' : '') + '" data-act="calCat" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' + tbl +
+      notes([['일정 기준', '[INDEX] 클래스 별 목표 시트의 모집 시작일, 종료일, 개강일'], ['반영 시각', '시트 입력 후 다음 갱신 (매일 09시, 13시, 18시)']]) + '</section>' +
+      '<div class="cal-lg"><span><i class="cal-job"></i>KDT 부트캠프</span><span><i class="cal-work"></i>재직자 플러그인</span><span><i class="cal-job pre"></i><i class="cal-work pre"></i>모집 예정</span><span><i class="cal-job end"></i>모집 종료</span></div>' +
+      '<div class="cal-g">' + months + '</div>';
+  }
+
+  var RENDER = { home: renderHome, calendar: renderCalendar, summary: renderSummary, funnel: renderFunnel, applicant: renderApplicant, compare: renderCompare, 'media-campaign': renderMediaCampaign, 'media-content': renderMediaContent };
 
   function route() { if (CUR) return CUR; var h = (location.hash || '#/home').replace('#/', '').split('?')[0]; return RENDER[h] ? h : 'home'; }
 
@@ -1579,7 +1666,7 @@ var DELTA_ON = false;
   var chgPanel = function () {
     var q = CHG.q.trim().toLowerCase();
     var all = allClasses();
-    var famOf = function (coh) { return ['BEJV', 'CLD', 'AINLP', 'ACLD', 'RSW', '기타'].map(function (g) {
+    var famOf = function (coh, fams) { return fams.map(function (g) {
       var list = all.filter(function (c) { return cohOf(c) === coh && grp(c) === g && (!q || lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
       if (!list.length) return '';
       return '<div class="chgh">' + g + ' (' + list.length + ')</div>' + list.map(function (c) {
@@ -1589,7 +1676,12 @@ var DELTA_ON = false;
       }).join('');
     }).join(''); };
     var body = ['2026', '2027'].map(function (coh) {
-      var inner = famOf(coh); if (!inner) return '';
+      var inner = coh === '2026' ? famOf(coh, ['BEJV', 'CLD', 'AINLP', '기타']) : CATS.map(function (K) {
+        var has = famOf(coh, K.fam.concat(K.k === 'job' ? ['BEJV', 'AINLP', '기타'] : []));
+        var none = q ? [] : K.fam.filter(function (g) { return !all.some(function (c) { return cohOf(c) === coh && grp(c) === g; }); });
+        return has || none.length ? '<div class="chgcat cat-' + K.k + '"><div class="cat-h">' + K.name + '<span>' + K.who + '</span></div>' + has + (none.length ? '<div class="chgnone">등록 전: ' + none.join(', ') + '</div>' : '') + '</div>' : '';
+      }).join('');
+      if (!inner) return '';
       var mine = all.filter(function (c) { return cohOf(c) === coh; }), on = mine.filter(function (c) { return sel.has(c); }).length, open = CHG.coh[coh] || !!q;
       return '<div class="chgcoh"><button type="button" class="coh-tg" aria-expanded="' + open + '" data-act="chgCoh" data-c="' + coh + '"><span class="chev">▼</span>' + coh + ' 과정 <span class="cnt">(' + mine.length + '개' + (on ? ', ' + on + '개 선택됨' : '') + ')</span></button>' + (open ? inner : '') + '</div>';
     }).join('');
@@ -1606,6 +1698,7 @@ var DELTA_ON = false;
     try { pos = act ? document.activeElement.selectionStart : null; } catch (e) { pos = null; }
     $('#nav').innerHTML = ROUTES.map(function (x) { return '<a href="#/' + x[0] + '" data-route="' + x[0] + '" class="' + (x[0] === 'compare' ? 'cmpbtn ' : '') + (x[0] === r ? 'on' : '') + '">' + x[1] + '</a>'; }).join('');
     if (r === 'compare') $('#selbar').innerHTML = '<div class="selrow">비교 탭의 과정과 기간은 아래에서 선택하세요. 다른 탭에는 영향을 주지 않습니다.</div>';
+    else if (r === 'calendar') $('#selbar').innerHTML = '<div class="selrow">캘린더는 선택한 과정, 기간과 관계없이 전체 모집 일정을 보여줍니다.</div>';
     else $('#selbar').innerHTML = '<div class="selrow"><span class="selhead">선택한 과정</span>' + (Array.from(sel).sort(function (a, b) { return (GORDER[grp(a)] - GORDER[grp(b)]) || (ord(a) - ord(b)); }).map(function (c) { return '<span class="chip2 on" style="padding:3px 4px 3px 10px;cursor:default"><b>' + esc(lbl(c)) + '</b><button class="sel-x" data-act="tog" data-c="' + esc(c) + '">×</button></span>'; }).join('') || '<span class="muted">없음 (과정 변경에서 선택하세요)</span>') + '<span class="chgwrap"><button type="button" class="chg" data-act="chgOpen" aria-expanded="' + (CHG.open ? 'true' : 'false') + '">과정 변경 ▾</button>' + (CHG.open ? chgPanel() : '') + '</span></div>' +
       '<div class="selrow">' + gnbCtl() + '</div>';
     $('#app').innerHTML = RENDER[r]();
@@ -1646,6 +1739,7 @@ var DELTA_ON = false;
       if (a === 'cmOpen') { CM_CAMP_OPEN = !CM_CAMP_OPEN; render(); return; }
       if (a === 'cmClear') { CM_CAMP = []; render(); return; }
       if (a === 'cmTog') { var cc = t.getAttribute('data-c'), ci = CM_CAMP.indexOf(cc); if (ci >= 0) CM_CAMP.splice(ci, 1); else CM_CAMP.push(cc); render(); return; }
+      if (a === 'calCat') { CAL.cat = t.getAttribute('data-c'); render(); return; }
       if (a === 'cohTog') { var ck = t.getAttribute('data-c'); COH_OPEN[ck] = !COH_OPEN[ck]; render(); }
 else if (a === 'tog') toggle(t.getAttribute('data-c'));
       else if (a === 'selRec') setSel(allClasses().filter(function (c) { return statusOf(c) === '모집 중'; }));
@@ -1833,7 +1927,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     var t = e.target;
     if (t && t.tagName === 'IMG' && t.classList.contains('thumb') && t.src) {
       var o = document.createElement('div'); o.className = 'lbox';
-      var im = new Image(); im.src = t.src; o.appendChild(im);
+      var im = new Image(); im.src = t.getAttribute('data-full') || t.src; o.appendChild(im);
       o.addEventListener('click', function () { o.remove(); });
       document.body.appendChild(o);
     }
@@ -1875,7 +1969,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
       try {
         var k = await thumbKey();
         if (!k) return null;
-        var r = await fetch(THUMB_BASE + (await sha1hex(name)) + '.bin');
+        var r = await fetch(THUMB_BASE + (await sha1hex(name)) + '.bin?v=' + encodeURIComponent(String(D.generatedAt || '').slice(0, 13)));
         if (!r.ok) return null;
         var buf = new Uint8Array(await r.arrayBuffer());
         var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12));
@@ -1884,6 +1978,31 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     })();
     return THUMB_CACHE[name];
   }
+  var THUMB_SMALL = {};
+  function smallThumb(u, w, h) {
+    var key = u + '|' + w + 'x' + h;
+    if (!THUMB_SMALL[key]) THUMB_SMALL[key] = new Promise(function (ok) {
+      var im = new Image();
+      im.onerror = function () { ok(u); };
+      im.onload = function () {
+        try {
+          var s = Math.min(im.naturalWidth / w, im.naturalHeight / h), sw = w * s, sh = h * s, src = im, sx = (im.naturalWidth - sw) / 2, sy = (im.naturalHeight - sh) / 2;
+          if (s <= 1) return ok(u);
+          // 절반씩 나눠 줄여야 글자가 깨지지 않는다
+          for (;;) {
+            var last = sw / 2 <= w, dw = last ? w : Math.round(sw / 2), dh = last ? h : Math.round(sh / 2), c = document.createElement('canvas'), x;
+            c.width = dw; c.height = dh; x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+            x.drawImage(src, sx, sy, sw, sh, 0, 0, dw, dh);
+            src = c; sx = sy = 0; sw = dw; sh = dh;
+            if (last) break;
+          }
+          src.toBlob(function (b) { ok(b ? URL.createObjectURL(b) : u); }, 'image/png');
+        } catch (e) { ok(u); }
+      };
+      im.src = u;
+    });
+    return THUMB_SMALL[key];
+  }
   function hydrateThumbs() {
     document.querySelectorAll('img[data-thumb]:not([data-done])').forEach(function (im) {
       var name = im.getAttribute('data-thumb');
@@ -1891,7 +2010,10 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
       var fb = (D.thumbs || {})[name];
       thumbUrl(name).then(function (u) {
         var src = u || fb;
-        if (src) { im.src = src; im.classList.remove('ph'); }
+        if (!src) return;
+        var k = Math.max(1, window.devicePixelRatio || 1), w = Math.round((im.clientWidth || 48) * k), h = Math.round((im.clientHeight || 48) * k);
+        im.setAttribute('data-full', src);
+        smallThumb(src, w, h).then(function (s) { im.src = s; im.classList.remove('ph'); });
       });
     });
   }
