@@ -310,7 +310,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   .soon{font-size:12px}
   .chgcat{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}.chgcat .cat-h{font-size:13px;margin:0 0 4px}
   .chgnone{font-size:11px;color:var(--sub);margin-top:8px}
-  .cal-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}.cal-g>.card{margin:0;padding:16px}
+  .ycal-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}.ycal-g>.card{margin:0;padding:16px}
   .cal-m.cur{border-color:var(--brand)}
   .cal-mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal-mh h3{margin:0;font-size:15px}
   .cal-w{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:min-content;row-gap:2px;min-height:44px;border-top:1px solid #f2f2f2;padding:3px 0 5px;align-content:start}
@@ -326,8 +326,8 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   .cal-l i,.cal-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
   .cal-lg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin:0 4px 12px}.cal-lg span{display:inline-flex;align-items:center;gap:6px}
   .cal-st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}.cal-st.rec{background:var(--ok-soft);color:var(--ok)}
-  @media(max-width:1000px){.cal-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  @media(max-width:640px){.cal-g{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:1000px){.ycal-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:640px){.ycal-g{grid-template-columns:minmax(0,1fr)}}
 .tbl td.hi{font-weight:700}
   .fn{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 12px;margin:12px 0 0;font-size:12px;line-height:1.5;color:var(--sub)}
   .fn dt{font-weight:600;color:var(--ink)}
@@ -1657,7 +1657,7 @@ var DELTA_ON = false;
       '<section class="card"><div class="card-h"><h2>모집 중, 모집 예정 (' + next.length + ')</h2><div class="segs">' + [['all', '전체']].concat(CATS.map(function (K) { return [K.k, K.name]; })).map(function (x) { return '<button type="button" class="seg' + (CAL.cat === x[0] ? ' on' : '') + '" data-act="calCat" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' + tbl +
       notes((tbd.length ? [['일정 미정', tbd.join(', ')]] : []).concat(bad.length ? [['날짜 확인', bad.join(', ')]] : [], [['일정 기준', '[INDEX] 클래스 별 목표 시트의 모집 시작일, 종료일, 개강일'], ['반영 시각', '시트 입력 후 다음 갱신 (매일 09시, 13시, 18시)']])) + '</section>' +
       '<div class="cal-lg"><span><i class="cal-job"></i>KDT 부트캠프</span><span><i class="cal-work"></i>재직자 플러그인</span><span><i class="cal-job pre"></i><i class="cal-work pre"></i>모집 예정</span><span><i class="cal-job end"></i>모집 종료</span></div>' +
-      '<div class="cal-g">' + months + '</div>';
+      '<div class="ycal-g">' + months + '</div>';
   }
 
   var RENDER = { home: renderHome, calendar: renderCalendar, summary: renderSummary, funnel: renderFunnel, applicant: renderApplicant, compare: renderCompare, 'media-campaign': renderMediaCampaign, 'media-content': renderMediaContent };
