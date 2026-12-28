@@ -113,6 +113,7 @@ tbody tr:last-child td{border-bottom:0}
 .muted{color:var(--mute)}
 .rt table{font-size:12px}.rt th,.rt td{padding-left:8px;padding-right:8px}.rt td.l{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rt th,.rt td{white-space:nowrap}
 .rt thead th{position:sticky;top:0;z-index:2}
+.rt td.rtst{background:#f0f7fe}.rt th.rtst{background:#e0effc}.rt td.rtft{background:#fffbe8}.rt th.rtft{background:#fdf3c8}.rt td.rtcn{background:#fdf1f1}.rt th.rtcn{background:#fae1e1}
 .rtfb{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:3px;padding:0;border:0;border-radius:5px;background:none;color:#b5b5b5;cursor:pointer;vertical-align:middle}
 .rtfb:hover{background:#ececec;color:var(--ink)}.rtfb.on{background:var(--brand);color:#fff}
 .rtfb:focus-visible,.rtpop button:focus-visible,.rtchip:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
@@ -1030,9 +1031,9 @@ var DELTA_ON = false;
     { i: 0, t: '과정', k: 'list', l: true }, { i: 1, t: '지원시작일', k: 'date' }, { i: 2, t: '지원완료일', k: 'date' }, { i: 3, t: 'user_id', k: 'text' },
     { i: 4, t: '나이', k: 'num' }, { i: 5, t: '성별', k: 'list' }, { i: 6, t: '지원상태', k: 'list' }, { i: 7, t: '합불상태', k: 'list' },
     { i: 8, t: '내배카', k: 'list' }, { i: 9, t: '소속상태', k: 'list' }, { i: 11, t: '유입 구분', k: 'list', c: true },
-    { i: 12, t: '지원시작 캠페인', k: 'utm', l: true }, { i: 13, t: '지원시작 그룹', k: 'utm', l: true }, { i: 14, t: '지원시작 소재', k: 'utm', l: true },
-    { i: 15, t: '첫유입 캠페인', k: 'utm', l: true }, { i: 16, t: '첫유입 그룹', k: 'utm', l: true }, { i: 17, t: '첫유입 소재', k: 'utm', l: true },
-    { i: 10, t: '취소 사유', k: 'list', l: true }
+    { i: 12, t: '지원시작 캠페인', k: 'utm', l: true, b: 'rtst' }, { i: 13, t: '지원시작 그룹', k: 'utm', l: true, b: 'rtst' }, { i: 14, t: '지원시작 소재', k: 'utm', l: true, b: 'rtst' },
+    { i: 15, t: '첫유입 캠페인', k: 'utm', l: true, b: 'rtft' }, { i: 16, t: '첫유입 그룹', k: 'utm', l: true, b: 'rtft' }, { i: 17, t: '첫유입 소재', k: 'utm', l: true, b: 'rtft' },
+    { i: 10, t: '취소 사유', k: 'list', l: true, b: 'rtcn' }
   ];
   var RTF = {}, RTS = null, RTP = null, RT_MAX = 1000; // 열별 필터, 정렬, 열린 필터 창의 열
   var rtCol = function (i) { return RT_COLS.filter(function (c) { return c.i === i; })[0]; };
@@ -1092,12 +1093,12 @@ var DELTA_ON = false;
     var chips = RT_COLS.filter(function (c) { return rtOn(RTF[c.i]); }).map(function (c) { return '<button type="button" class="rtchip" data-act="rtfClear" data-c="' + c.i + '" title="이 필터 해제"><b>' + c.t + '</b> <span>' + esc(rtDesc(c, RTF[c.i])) + '</span> ×</button>'; }).join('');
     var head = RT_COLS.map(function (c) {
       var on = rtOn(RTF[c.i]);
-      return '<th class="' + (c.l ? 'l' : '') + (c.c ? ' comp' : '') + '"' + (RTS && RTS.i === c.i ? ' data-dir="' + RTS.dir + '"' : '') + '>' + c.t + '<button type="button" class="rtfb' + (on ? ' on' : '') + '" data-act="rtfOpen" data-c="' + c.i + '" aria-haspopup="dialog" aria-label="' + c.t + ' 필터' + (on ? ' (적용 중)' : '') + '" title="' + c.t + ' 필터">' + RT_ICON + '</button></th>';
+      return '<th class="' + (c.l ? 'l' : '') + (c.c ? ' comp' : '') + (c.b ? ' ' + c.b : '') + '"' + (RTS && RTS.i === c.i ? ' data-dir="' + RTS.dir + '"' : '') + '>' + c.t + '<button type="button" class="rtfb' + (on ? ' on' : '') + '" data-act="rtfOpen" data-c="' + c.i + '" aria-haspopup="dialog" aria-label="' + c.t + ' 필터' + (on ? ' (적용 중)' : '') + '" title="' + c.t + ' 필터">' + RT_ICON + '</button></th>';
     }).join('');
     var tr = f.slice(0, RT_MAX).map(function (r) {
       return '<tr>' + RT_COLS.map(function (c) {
         var v = rtVal(r, c.i), s = v === '' ? '<span class="muted">-</span>' : esc(c.i === 0 ? lbl(v) : v);
-        return '<td' + (c.l ? ' class="l" title="' + esc(c.i === 0 ? lbl(v) : v) + '"' : c.c ? ' class="comp"' : '') + '>' + s + '</td>';
+        return '<td' + (c.l ? ' class="l' + (c.b ? ' ' + c.b : '') + '" title="' + esc(c.i === 0 ? lbl(v) : v) + '"' : c.c ? ' class="comp"' : '') + '>' + s + '</td>';
       }).join('') + '</tr>';
     }).join('');
     return '<div class="row" style="margin-bottom:10px">' + types + '</div>' +
