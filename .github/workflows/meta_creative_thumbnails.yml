@@ -82,9 +82,10 @@ jobs:
               params = None
           print("matched ads", len(ids), flush=True)
           # 저장 방식 버전. 바꾸면 모든 소재를 한 번 다시 받는다
-          VER = "@2"
+          VER = "@3"
           MIN_SIDE = 600   # 긴 변이 이보다 작으면 다음 후보를 찾는다
           MAX_SIDE = 1080
+          MIN_BYTES = 16000  # 1080px로 저장했을 때 이보다 작으면 빈 장면에 가깝다고 본다
           def src_of(item):
               nm, aid = item
               j = get(base + "/" + str(aid), {"access_token": TOKEN, "fields": "creative{id}"}) or {}
@@ -111,7 +112,7 @@ jobs:
               vids = list(dict.fromkeys(v for v in [cr.get("video_id"), vdata.get("video_id")] + [v.get("video_id") for v in fvids] if v))
               for vid in vids[:3]:
                   r3 = get(base + "/" + str(vid) + "/thumbnails", {"access_token": TOKEN, "fields": "uri,width,height,is_preferred"}, 1) or {}
-                  for t in sorted(r3.get("data") or [], key=lambda x: (not x.get("is_preferred"), -(x.get("width") or 0)))[:3]:
+                  for t in sorted(r3.get("data") or [], key=lambda x: (not x.get("is_preferred"), -(x.get("width") or 0)))[:12]:
                       if t.get("uri"):
                           yield "video", t["uri"]
               for u in [vdata.get("image_url")] + [v.get("thumbnail_url") for v in fvids]:
@@ -119,9 +120,18 @@ jobs:
                       yield "video", u
               if cr.get("thumbnail_url"):
                   yield "preview", cr["thumbnail_url"]
+          def detail(im):
+              t = im.copy()
+              t.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+              b = io.BytesIO()
+              t.save(b, "WEBP", quality=82, method=4)
+              return b.tell()
           def best_image(cid):
-              best, kind = None, "none"
+              # 충분히 크고 내용이 있는 첫 이미지를 쓴다. 영상 첫 장면이 비어 있으면 다른 장면을 찾는다
+              best, kind, score = None, "none", 0
               for k, u in candidates(cid):
+                  if k == "preview" and best is not None and max(best.size) >= MIN_SIDE:
+                      break
                   try:
                       ir = requests.get(u, timeout=60)
                       ir.raise_for_status()
@@ -129,11 +139,13 @@ jobs:
                   except Exception as e:
                       print("candidate skip", k, type(e).__name__, flush=True)
                       continue
-                  if best is None or max(im.size) > max(best.size):
-                      best, kind = im, k
-                  if max(best.size) >= MIN_SIDE:
+                  big = max(im.size) >= MIN_SIDE
+                  s = detail(im) if big else 0
+                  if best is None or (big and (max(best.size) < MIN_SIDE or s > score)) or (not big and max(im.size) > max(best.size)):
+                      best, kind, score = im, k, s
+                  if big and score >= MIN_BYTES:
                       break
-              return best, kind
+              return best, kind + (" blank" if best is not None and max(best.size) >= MIN_SIDE and score < MIN_BYTES else "")
           with ThreadPoolExecutor(max_workers=6) as ex:
               found = list(ex.map(src_of, list(ids.items())))
           lst = "https://storage.googleapis.com/storage/v1/b/%s/o" % BUCKET
