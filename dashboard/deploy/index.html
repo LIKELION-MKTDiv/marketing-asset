@@ -117,6 +117,7 @@ tbody tr:last-child td{border-bottom:0}
 .rthz::after{content:"";position:absolute;top:10px;bottom:10px;right:0;width:1px;background:#cfcfcf}
 .rthz:hover::after,.rthz.on::after{top:0;bottom:0;width:3px;background:var(--brand)}
 .rtw-line{position:fixed;z-index:70;width:2px;margin-left:-2px;background:var(--brand);pointer-events:none}
+.widech{overflow-x:auto}@media(max-width:640px){.widech svg{min-width:820px}}
 .rtw-btn{display:none;border:1px solid var(--brand);background:#fff;color:var(--brand);border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.has-w .rtw-btn{display:inline-block}
 .rt td.rtst{background:#f0f7fe}.rt th.rtst{background:#e0effc}.rt td.rtft{background:#fffbe8}.rt th.rtft{background:#fdf3c8}.rt td.rtcn{background:#fdf1f1}.rt th.rtcn{background:#fae1e1}
 .rtfb{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:3px;padding:0;border:0;border-radius:5px;background:none;color:#b5b5b5;cursor:pointer;vertical-align:middle}
@@ -949,17 +950,18 @@ var DELTA_ON = false;
   }
   function stackSvg(dates, groups, opt) {
     opt = opt || {};
-    var W = 720, H = opt.H || 220, pl = 46, pr = 12, pt0 = 14, pb = 30, n = dates.length;
+    var W = opt.W || 720, H = opt.H || 220, pl = 46, pr = 12, pt0 = 14, pb = 30, n = dates.length;
     var tots = dates.map(function (d, j) { return groups.reduce(function (s, gp) { return s + (gp.vals[j] || 0); }, 0); });
-    var top = niceTop(Math.max.apply(null, [1].concat(tots)));
+    // 인원 눈금 4칸이 정수로 떨어지게 한다
+    var mx = Math.max.apply(null, [1].concat(tots)) / 4, p10 = Math.pow(10, Math.floor(Math.log(Math.max(mx, 1)) / Math.LN10)), top = 4 * [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(function (x) { return Math.round(x * p10 * 10) / 10; }).filter(function (x) { return x >= mx && x % 1 === 0; })[0];
     var slot = (W - pl - pr) / Math.max(n, 1);
     var CX = function (i) { return pl + (i + 0.5) * slot; };
     var Y = function (v) { return pt0 + (H - pt0 - pb) * (1 - v / top); };
     var g = '';
     for (var k = 0; k <= 4; k++) { var yv = top * k / 4, yl = Y(yv); g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + yl.toFixed(1) + '" y2="' + yl.toFixed(1) + '" stroke="#ececec"/><text x="' + (pl - 8) + '" y="' + (yl + 4).toFixed(1) + '" text-anchor="end" font-size="13" fill="#8a8a8a">' + Math.round(yv) + '</text>'; }
-    var step = Math.max(1, Math.ceil(n / 12));
+    var step = Math.max(1, Math.ceil(n / Math.round(W / 60)));
     for (var i = 0; i < n; i++) { if ((i % step === 0 && n - 1 - i >= step) || i === n - 1) g += '<text x="' + CX(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="13" fill="#8a8a8a">' + md(dates[i]) + '</text>'; }
-    var bw = slot * 0.62;
+    var bw = Math.min(slot * 0.62, 44);
     dates.forEach(function (d, j) {
       var base = 0;
       groups.forEach(function (gp) { var v = gp.vals[j] || 0; if (!v) return; var y1 = Y(base + v), y0 = Y(base); g += '<rect x="' + (CX(j) - bw / 2).toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, y0 - y1).toFixed(1) + '" fill="' + gp.color + '"/>'; base += v; });
@@ -972,7 +974,10 @@ var DELTA_ON = false;
     return '<div class="lchart"><svg viewBox="0 0 ' + W + ' ' + H + '" class="line" role="img">' + g + '</svg><div class="legend">' + legend + '</div></div>';
   }
   var AGE_B = ['19세 이하', '20-24', '25-29', '30-34', '35-39', '40세 이상', '미분류'];
-  var AGE_C = ['#fde2c8', '#ffb37a', '#ff8a3d', '#ff6000', '#c24500', '#7c2d12', '#d4d4d4'];
+  // 연령대 트렌드, 직무 및 소속 분포용 상세 구간 (루커와 같은 5세 단위)
+  var AGE_D = ['19세 이하', '20-24', '25-29', '30-34', '35-39', '40-44', '45-49', '50-54', '55세 이상', '미분류'];
+  var AGE_DC = ['#ffd9bd', '#ffa866', '#ff6000', '#1f6fd1', '#8fb8ec', '#5b4aa3', '#a497d6', '#2f8f6b', '#8fcbb3', '#c9c9c9'];
+  function ageDetailOf(a) { var b = ageBucketOf(a), n = Number(a); return b !== '40세 이상' ? b : n <= 44 ? '40-44' : n <= 49 ? '45-49' : n <= 54 ? '50-54' : '55세 이상'; }
   var ST1 = ['취업준비생', '대학(원)생', '직장인/프리랜서', '기타', '미응답'];
   function ageBucketOf(a) {
     if (a === null || a === undefined || a === '' || a === '미분류') return '미분류';
@@ -989,7 +994,7 @@ var DELTA_ON = false;
     var dates = dd.map(function (r) { return r.date; });
     var aA = agg(rowsCD(R));
     var P = (D.profile || []).filter(function (r) { return sel.has(r.class) && !r.is_test && r.start_date && inR(r.start_date, R); })
-      .map(function (r) { return { ab: ageBucketOf(r.age), age: (r.age && r.age !== '미분류') ? String(r.age) : null, g: r.gender, nk: r.naeka, s1: r.status1 || '미응답', d: r.start_date, n: r.n }; });
+      .map(function (r) { return { ab: ageBucketOf(r.age), ad: ageDetailOf(r.age), age: (r.age && r.age !== '미분류') ? String(r.age) : null, g: r.gender, nk: r.naeka, s1: r.status1 || '미응답', d: r.start_date, n: r.n }; });
     var PC = (D.profile || []).filter(function (r) { return sel.has(r.class) && !r.is_test && r.complete_date && inR(r.complete_date, R) && !r.is_cancelled; })
       .map(function (r) { return { ab: ageBucketOf(r.age), g: r.gender, s1: r.status1 || '미응답', n: r.n }; });
     var sumB = function (list, f) { var m = {}; list.forEach(function (r) { var k = f(r); if (k !== null) m[k] = (m[k] || 0) + r.n; }); return m; };
@@ -1046,6 +1051,17 @@ var DELTA_ON = false;
       var stv = P.reduce(function (n, r) { return r.ab === ag ? n + r.n : n; }, 0);
       return '<tr><td class="l">' + esc(ag) + '</td>' + ST1.map(function (x) { return cellP(P.reduce(function (n, r) { return r.ab === ag && r.s1 === x ? n + r.n : n; }, 0), stv); }).join('') + '<td>' + won(stv) + '</td></tr>';
     }).join('');
+    // 일자별 연령대 트렌드와 연령대별 직무 및 소속 분포
+    var adD = {}, adJ = {};
+    P.forEach(function (r) { var k = r.d + '|' + r.ad, j = r.s1 + '|' + r.ad; adD[k] = (adD[k] || 0) + r.n; adJ[j] = (adJ[j] || 0) + r.n; });
+    var ageTrend = '<section class="card"><div class="card-h"><h2>일자 별 지원자 연령대 트렌드</h2><span class="hint">지원시작 기준</span></div>' +
+      (dates.length ? '<div class="widech">' + stackSvg(dates, AGE_D.map(function (a, i) { return { name: a, color: AGE_DC[i], vals: dates.map(function (d) { return adD[d + '|' + a] || 0; }) }; }).filter(function (g) { return g.name !== '미분류' || g.vals.some(Boolean); }), { W: 1230, H: 300 }) + '</div>' : '<div class="empty">이 기간에는 데이터가 없습니다.</div>') +
+      notes([['기준', '지원시작일'], ['인원', '그래프에 마우스를 올리면 연령대별로 표시'], ['집계', '전일까지']]) + '</section>';
+    var jobs = ST1.concat(Object.keys(s1S).filter(function (x) { return ST1.indexOf(x) < 0; }));
+    var numD = function (v) { return '<td>' + (v ? won(v) : '<span class="muted">-</span>') + '</td>'; };
+    var jobAge = '<section class="card"><div class="card-h"><h2>연령대 별 직무 및 소속 분포</h2><span class="hint">지원시작 기준</span></div><div class="tbl"><table><thead><tr><th class="l">직무 및 소속</th>' + AGE_D.map(function (a) { return '<th>' + a + '</th>'; }).join('') + '<th class="comp">합계</th></tr></thead><tbody>' +
+      jobs.map(function (j) { return '<tr><td class="l name">' + esc(j) + '</td>' + AGE_D.map(function (a) { return numD(adJ[j + '|' + a]); }).join('') + '<td class="comp">' + won(s1S[j] || 0) + '</td></tr>'; }).join('') +
+      '</tbody><tfoot><tr class="sumrow"><td class="l">합계</td>' + AGE_D.map(function (a) { return numD(cntS(P, function (r) { return r.ad === a; })); }).join('') + '<td>' + won(totP) + '</td></tr></tfoot></table></div></section>';
     // 취소 사유: 지원취소 KPI와 같은 대상 (지원완료일 기준), '기타'는 맨 아래
     var crS = {}, crN = 0;
     (D.cancelReasons || []).forEach(function (r) { if (sel.has(r[0]) && inR(r[1], R)) { crS[r[2]] = (crS[r[2]] || 0) + r[3]; crN += r[3]; } });
@@ -1061,6 +1077,7 @@ var DELTA_ON = false;
       notes([['CPA', '하루 비용 ÷ 지원시작'], ['CAC', '하루 비용 ÷ 지원완료 (0건이면 막대 없음)'], ['집계', '전일까지']]) + '</section>' +
       '<section class="card"><div class="card-h"><h2>내배카 응답 추이 (YES + NO)</h2></div>' +
       chartSvg(dates, [{ name: '내배카 YES + NO', color: '#1f6fd1', kind: 'line', axis: 'L', vals: ynV, fmt: cnt }], { fmtL: String, tip: ynTip, H: 240 }) + notes([['기준', '지원시작일'], ['소지율', '그래프에 마우스를 올리면 표시'], ['집계', '전일까지']]) + '</section></div>' +
+      ageTrend + jobAge +
       '<div class="grid-2 eq"><section class="card"><div class="card-h"><h2>연령대 분포</h2><span class="hint">지원시작 기준</span></div>' + barChart(AGE_B.map(function (k) { return { l: k, v: abS[k] || 0 }; }), function (v) { return won(v) + ' (' + pctOf(v, totBase) + ')'; }, { h: 230, max: 160 }) + '</section>' +
       '<section class="card"><div class="card-h"><h2>나이 TOP 5</h2><span class="hint">지원시작 기준</span></div><div class="funnel">' +
       (topAges.length ? topAges.map(function (x) { return fstepRow(x.k + '세', x.n, topMax, totBase); }).join('') : '<div class="empty">데이터 없음</div>') + '</div></section></div>' +
