@@ -1,4 +1,5 @@
 import os
+import re
 import time, json, base64, hmac, hashlib, requests
 import pandas as pd
 from datetime import datetime, timedelta, date, timezone
@@ -59,6 +60,8 @@ KEYS = {
 }
 
 def send_slack_message(message):
+    # 💡 네트워크 오류 문구에는 요청 주소가 통째로 들어가므로 토큰을 가리고 길이를 제한
+    message = re.sub(r"(access_token=)[^&\s'\")]+", r"\1***", str(message))[:1500]
     payload = {"text": message}
     try:
         r = requests.post(SLACK_WEBHOOK_URL, json=payload)
@@ -130,7 +133,8 @@ def fetch_naver():
         ).digest()
         return base64.b64encode(digest).decode()
 
-    def sa_get(uri, params=None, max_retry=3):
+    def sa_get(uri, params=None, max_retry=5):
+        # 💡 메타·틱톡과 같은 재시도 간격: 10s → 20s → 40s → 80s
         for attempt in range(1, max_retry + 1):
             try:
                 ts = str(int(time.time() * 1000))
@@ -154,19 +158,14 @@ def fetch_naver():
                     timeout=60
                 )
 
-                if r.status_code in [429, 500, 502, 503, 504]:
-                    print(f"⚠️ 네이버 API 재시도 {attempt}/{max_retry}: {r.status_code}")
-                    time.sleep(2 * attempt)
-                    continue
-
                 r.raise_for_status()
                 return r.json()
 
             except Exception as e:
                 print(f"⚠️ 네이버 API 오류 {attempt}/{max_retry}: {uri}, {e}")
                 if attempt == max_retry:
-                    raise
-                time.sleep(2 * attempt)
+                    raise RuntimeError(f"재시도 {max_retry - 1}회 후에도 실패: {e}")
+                time.sleep(5 * (2 ** attempt))
 
     def chunks(lst, size):
         for i in range(0, len(lst), size):
@@ -449,10 +448,25 @@ def fetch_google():
     try:
         VAT = 1.1; config = {"developer_token": KEYS["GOOGLE"]["developer_token"], "client_id": KEYS["GOOGLE"]["client_id"], "client_secret": KEYS["GOOGLE"]["client_secret"], "refresh_token": KEYS["GOOGLE"]["refresh_token"], "login_customer_id": KEYS["GOOGLE"]["login_customer_id"], "use_proto_plus": True}
         client = GoogleAdsClient.load_from_dict(config); ga_service = client.get_service("GoogleAdsService")
-        def run_gaql(query):
-            out = []; stream = ga_service.search_stream(customer_id=KEYS["GOOGLE"]["customer_id"], query=query)
-            for batch in stream: out.extend(batch.results)
-            return out
+        def run_gaql(query, max_retry=5):
+            # 💡 일시 오류 시 대기 후 재시도: 10s → 20s → 40s → 80s (권한·쿼리 오류는 즉시 중단)
+            for attempt in range(1, max_retry + 1):
+                try:
+                    out = []; stream = ga_service.search_stream(customer_id=KEYS["GOOGLE"]["customer_id"], query=query)
+                    for batch in stream: out.extend(batch.results)
+                    return out
+                except Exception as e:
+                    code = ""
+                    if isinstance(e, GoogleAdsException):
+                        code = e.error.code().name
+                        e = RuntimeError(f"{code}: " + " / ".join(x.message for x in e.failure.errors))
+                    if code in ("UNAUTHENTICATED", "PERMISSION_DENIED", "INVALID_ARGUMENT", "NOT_FOUND"):
+                        raise e
+                    if attempt == max_retry:
+                        raise RuntimeError(f"재시도 {max_retry - 1}회 후에도 실패: {e}")
+                    wait = 5 * (2 ** attempt)
+                    print(f"⚠️ 구글 Ads API 실패({e}) → {wait}초 후 재시도 {attempt}/{max_retry - 1}")
+                    time.sleep(wait)
         rows = []
         q_since, q_until = SINCE.replace("/","-"), UNTIL.replace("/","-")
 
@@ -512,6 +526,7 @@ def fetch_google():
         return pd.DataFrame(rows, columns=["날짜","캠페인","그룹","콘텐츠","노출","클릭","비용"])
     except Exception as e:
         print(f"❌ 구글 수집 실패: {e}")
+        send_slack_message(f"❌ 구글 Ads 수집 실패\n에러: {e}")
         return pd.DataFrame()
 
 def fetch_meta():
@@ -725,4 +740,7 @@ def main():
         send_slack_message(f"❌ 대시보드 업데이트 실패 (재시도 후에도 실패)\n에러: {e}")
 
 if __name__ == "__main__":
+    # 💡 2026 시트 업데이트는 2026-12-28부터 슬랙을 보내지 않음 (완료·실패 모두)
+    #    2027 적재(main_bq_2027.py)는 이 파일을 불러와 쓰므로 영향 없이 실패 알림을 보냄
+    send_slack_message = lambda message: print(f"[슬랙 생략] {message}")
     main()
