@@ -113,6 +113,11 @@ tbody tr:last-child td{border-bottom:0}
 .muted{color:var(--mute)}
 .rt table{font-size:12px}.rt th,.rt td{padding-left:8px;padding-right:8px}.rt td.l{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rt th,.rt td{white-space:nowrap}
 .rt thead th{position:sticky;top:0;z-index:2}
+.rthz{position:absolute;top:0;right:0;bottom:0;width:9px;cursor:col-resize;touch-action:none}
+.rthz::after{content:"";position:absolute;top:10px;bottom:10px;right:0;width:1px;background:#cfcfcf}
+.rthz:hover::after,.rthz.on::after{top:0;bottom:0;width:3px;background:var(--brand)}
+.rtw-line{position:fixed;z-index:70;width:2px;margin-left:-2px;background:var(--brand);pointer-events:none}
+.rtw-btn{display:none;border:1px solid var(--brand);background:#fff;color:var(--brand);border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.has-w .rtw-btn{display:inline-block}
 .rt td.rtst{background:#f0f7fe}.rt th.rtst{background:#e0effc}.rt td.rtft{background:#fffbe8}.rt th.rtft{background:#fdf3c8}.rt td.rtcn{background:#fdf1f1}.rt th.rtcn{background:#fae1e1}
 .rtfb{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:3px;padding:0;border:0;border-radius:5px;background:none;color:#b5b5b5;cursor:pointer;vertical-align:middle}
 .rtfb:hover{background:#ececec;color:var(--ink)}.rtfb.on{background:var(--brand);color:#fff}
@@ -1137,7 +1142,7 @@ var DELTA_ON = false;
     var chips = RT_COLS.filter(function (c) { return rtOn(RTF[c.i]); }).map(function (c) { return '<button type="button" class="rtchip" data-act="rtfClear" data-c="' + c.i + '" title="이 필터 해제"><b>' + c.t + '</b> <span>' + esc(rtDesc(c, RTF[c.i])) + '</span> ×</button>'; }).join('');
     var head = RT_COLS.map(function (c) {
       var on = rtOn(RTF[c.i]);
-      return '<th class="' + (c.l ? 'l' : '') + (c.c ? ' comp' : '') + (c.b ? ' ' + c.b : '') + '"' + (RTS && RTS.i === c.i ? ' data-dir="' + RTS.dir + '"' : '') + '>' + c.t + '<button type="button" class="rtfb' + (on ? ' on' : '') + '" data-act="rtfOpen" data-c="' + c.i + '" aria-haspopup="dialog" aria-label="' + c.t + ' 필터' + (on ? ' (적용 중)' : '') + '" title="' + c.t + ' 필터">' + RT_ICON + '</button></th>';
+      return '<th class="' + (c.l ? 'l' : '') + (c.c ? ' comp' : '') + (c.b ? ' ' + c.b : '') + '"' + (RTS && RTS.i === c.i ? ' data-dir="' + RTS.dir + '"' : '') + '>' + c.t + '<button type="button" class="rtfb' + (on ? ' on' : '') + '" data-act="rtfOpen" data-c="' + c.i + '" aria-haspopup="dialog" aria-label="' + c.t + ' 필터' + (on ? ' (적용 중)' : '') + '" title="' + c.t + ' 필터">' + RT_ICON + '</button><span class="rthz" data-w="' + c.i + '" title="끌어서 너비 조절, 두 번 누르면 내용에 맞춤"></span></th>';
     }).join('');
     var tr = f.slice(0, RT_MAX).map(function (r) {
       return '<tr>' + RT_COLS.map(function (c) {
@@ -1147,11 +1152,54 @@ var DELTA_ON = false;
     }).join('');
     return '<div class="row" style="margin-bottom:10px">' + types + '</div>' +
       (chips ? '<div class="rtchips">' + chips + '<button type="button" class="rtreset" data-act="rtfReset">필터 모두 해제</button></div>' : '') +
-      '<div class="csv-row rtbar' + (RTS ? ' has-sort' : '') + '"><span class="hint" role="status">' + (f.length === all.length ? '전체 ' + won(all.length) + '건' : '전체 ' + won(all.length) + '건 중 <b>' + won(f.length) + '건</b>') + ', 지원완료 ' + won(done) + '건' + (f.length ? ' (' + pt(done / f.length * 100) + ')' : '') + '</span>' +
-      '<button type="button" class="unsort-btn">정렬 해제</button><button type="button" class="csv-btn">CSV 받기</button></div>' +
+      '<div class="csv-row rtbar' + (RTS ? ' has-sort' : '') + (Object.keys(RTW).length ? ' has-w' : '') + '"><span class="hint" role="status">' + (f.length === all.length ? '전체 ' + won(all.length) + '건' : '전체 ' + won(all.length) + '건 중 <b>' + won(f.length) + '건</b>') + ', 지원완료 ' + won(done) + '건' + (f.length ? ' (' + pt(done / f.length * 100) + ')' : '') + '</span>' +
+      '<button type="button" class="rtw-btn" data-act="rtwReset">열 너비 초기화</button><button type="button" class="unsort-btn">정렬 해제</button><button type="button" class="csv-btn">CSV 받기</button></div>' +
       '<div class="tbl rt" style="max-height:620px"><table><thead><tr>' + head + '</tr></thead><tbody>' + (tr || '<tr><td class="l rtnone" colspan="' + RT_COLS.length + '"><span>조건에 맞는 지원자가 없습니다.</span></td></tr>') + '</tbody></table></div>' +
       (f.length > RT_MAX ? notes([['표시', '화면은 ' + won(RT_MAX) + '건까지, CSV는 ' + won(f.length) + '건 모두 포함']]) : '');
   }
+  // 열 너비: 바꾼 열만 {열 번호: px}로 기억하고, 이 브라우저에 저장한다
+  var RTW = {};
+  try { var rtw0 = JSON.parse(localStorage.getItem('dash2027.rtw') || '{}'); RT_COLS.forEach(function (c) { var w = Number(rtw0[c.i]); if (w >= 30 && w <= 1500) RTW[c.i] = w; }); } catch (e) {}
+  var rtwSave = function () { try { localStorage.setItem('dash2027.rtw', JSON.stringify(RTW)); } catch (e) {} };
+  var rtwCss = document.createElement('style'); document.head.appendChild(rtwCss);
+  var rtwApply = function (free) {
+    var css = RT_COLS.map(function (c, n) {
+      var s = '#routes .rt tr>:nth-child(' + (n + 1) + '):not(.rtnone)', w = RTW[c.i];
+      if (c.i === free) return s + '{width:auto;min-width:0;max-width:none}';
+      return w ? s + '{box-sizing:border-box;width:' + w + 'px;min-width:' + w + 'px;max-width:' + w + 'px;overflow:hidden;text-overflow:ellipsis}' : '';
+    }).join('');
+    rtwCss.textContent = css ? '#routes .rt table{width:max-content}' + css : '';
+    var bar = document.querySelector('#routes .rtbar'); if (bar) bar.classList.toggle('has-w', Object.keys(RTW).length > 0);
+  };
+  rtwApply();
+  // 제목과 필터 버튼이 가려지지 않는 최소 너비
+  var rtwMin = function (th) { var g = document.createRange(); g.setStart(th, 0); g.setEndBefore(th.querySelector('.rthz')); return Math.ceil(g.getBoundingClientRect().width) + 28; };
+  var rtwLast = { c: -1, n: 0 }; // 마지막으로 누른 경계선과 연속 횟수
+  document.addEventListener('pointerdown', function (e) {
+    var h = e.target.closest && e.target.closest('.rthz'); if (!h || e.button) { rtwLast.c = -1; return; }
+    e.preventDefault();
+    var c = Number(h.getAttribute('data-w')), th = h.parentNode, w0 = th.offsetWidth, min = Math.min(w0, rtwMin(th)), x0 = e.clientX, x = x0, line = null, root = document.documentElement;
+    // 놓을 때의 클릭이 정렬로 이어지지 않게 포인터를 문서가 잡는다
+    try { root.setPointerCapture(e.pointerId); } catch (er) {}
+    rtwLast = { c: c, n: rtwLast.c === c ? rtwLast.n + 1 : 1 };
+    h.classList.add('on'); root.style.cursor = 'col-resize';
+    // 행이 많으면 다시 그리는 데 시간이 걸려서, 끄는 동안은 안내선만 움직이고 놓을 때 적용한다
+    var width = function () { return Math.round(Math.max(min, Math.min(1500, w0 + x - x0))); }, box = th.closest('.rt').getBoundingClientRect(), right = th.getBoundingClientRect().right;
+    var move = function (ev) { if (ev.pointerId !== e.pointerId) return; x = ev.clientX; if (!line) { if (Math.abs(x - x0) < 3) return; line = document.createElement('div'); line.className = 'rtw-line'; line.style.top = box.top + 'px'; line.style.height = box.height + 'px'; document.body.appendChild(line); } line.style.left = Math.max(box.left + 2, Math.min(box.right, right + width() - w0)) + 'px'; };
+    var end = function (ev) {
+      if (ev.pointerId !== e.pointerId) return;
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+      h.classList.remove('on'); root.style.cursor = '';
+      if (line) { line.remove(); rtwLast.c = -1; if (ev.type === 'pointerup') { x = ev.clientX; RTW[c] = width(); rtwApply(); rtwSave(); } }
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  });
+  document.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('.rthz')) e.preventDefault(); }); // 글자 선택 방지
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.rthz')) e.stopPropagation(); }, true);
+  document.addEventListener('dblclick', function () {
+    var c = rtwLast.c, h = c >= 0 && rtwLast.n > 1 && document.querySelector('#routes .rthz[data-w="' + c + '"]'); if (!h) return;
+    rtwLast.c = -1; rtwApply(c); RTW[c] = Math.max(rtwMin(h.parentNode), Math.min(900, h.parentNode.offsetWidth + 2)); rtwApply(); rtwSave();
+  });
   function rtRefresh() {
     var b = document.getElementById('rtBody'); if (!b) return;
     var w = b.querySelector('.tbl'), x = w ? w.scrollLeft : 0;
@@ -1253,7 +1301,7 @@ var DELTA_ON = false;
   function routeCard(R) {
     return '<section class="card" id="routes"><div class="card-h"><h2>지원자별 유입 경로</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + '</span><input class="search" id="rtq" aria-label="전체 열 검색" placeholder="전체 열에서 검색" value="' + esc(rtQ) + '"></div></div>' +
       '<div id="rtBody">' + rtBody() + '</div>' +
-      '' + notes([['기준', '지원시작일, user_id와 과정 조합당 1건, 테스트 제외'], ['지원시작 유입', '과정 지원페이지를 처음 조회한 세션의 캠페인'], ['첫유입', 'user_id의 최초 획득 캠페인 (kdt, hdc01 캠페인만)'], ['조작', '열 이름은 정렬, 깔때기는 필터']]) + '</section>';
+      '' + notes([['기준', '지원시작일, user_id와 과정 조합당 1건, 테스트 제외'], ['지원시작 유입', '과정 지원페이지를 처음 조회한 세션의 캠페인'], ['첫유입', 'user_id의 최초 획득 캠페인 (kdt, hdc01 캠페인만)'], ['조작', '열 이름은 정렬, 깔때기는 필터, 열 제목 오른쪽 선은 너비 조절 (끌기, 두 번 누르면 내용에 맞춤)']]) + '</section>';
   }
 
   // ---------- 비교 탭: 비교 A와 비교 B의 과정, 기간을 각각 고른다 ----------
@@ -1742,6 +1790,7 @@ var DELTA_ON = false;
       if (a === 'rtType') { var ty = t.getAttribute('data-c'); if (ty === '전체') delete RTF[11]; else RTF[11] = { v: [ty] }; rtRefresh(); return; }
       if (a === 'rtfOpen') { var fi = Number(t.getAttribute('data-c')); if (RTP === fi) rtClose(true); else { rtClose(); rtOpen(fi, t); } return; }
       if (a === 'rtfClear') { delete RTF[Number(t.getAttribute('data-c'))]; rtRefresh(); return; }
+      if (a === 'rtwReset') { RTW = {}; rtwSave(); rtwApply(); return; }
       if (a === 'rtfReset') { RTF = {}; rtRefresh(); return; }
       if (a === 'chgOnly') { CHG.prev = Array.from(sel); setSel([t.getAttribute('data-c')]); return; }
       if (a === 'chgPrev') { if (CHG.prev) { var pv = CHG.prev; CHG.prev = Array.from(sel); setSel(pv); } return; }
