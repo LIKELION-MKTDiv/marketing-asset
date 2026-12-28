@@ -301,6 +301,29 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   img.thumb{cursor:zoom-in}
 .tbl td.hi{font-weight:700}
   .cmwrap{position:relative;display:inline-block}
+  .cpgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .cppanel{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .cppanel h3{margin:0 0 10px;font-size:14px;display:flex;align-items:center;gap:8px}
+  .cpb{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;font-size:11px;font-weight:700;color:#fff;background:var(--brand)}
+  .cpb.cpbB{background:var(--ink)}
+  .cprow{display:flex;gap:10px;align-items:flex-start;margin-top:8px}
+  .cpl{flex:none;font-size:12px;color:var(--sub);line-height:30px}
+  .cpr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:30px;min-width:0;font-size:13px}
+  .cpr .btn,.card-ctl .cmwrap>.btn{padding:5px 10px;font-size:12px}
+  .cpchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--mute-soft);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}
+  .cpchip button{border:0;background:none;padding:0 2px;font:inherit;color:var(--sub);cursor:pointer}
+  .cppop{right:auto;left:0;width:300px;max-height:360px}
+  .cpcols{left:auto;right:0;width:200px}
+  .cpd{font-size:11px;font-weight:400;color:var(--sub);margin-left:2px}
+  .cptbl table{font-size:12px}
+  .cptbl td,.cptbl th{white-space:nowrap;padding-left:5px;padding-right:5px}
+  .cptbl td:first-child,.cptbl th:first-child{position:sticky;left:0;z-index:1;background:#fff}
+  .cptbl thead th:first-child{background:#fafafa}
+  .cptbl tfoot td{height:42px;padding-top:0;padding-bottom:0;font-weight:700;border-bottom:1px solid var(--line)}
+  .cptbl tfoot tr.cpsum td,.cptbl tfoot tr.cpsum td.comp,.cptbl tfoot tr.cpsum td:first-child{background:#f1f2f4}
+  .cptbl tfoot tr:first-child td{border-top:2px solid #cfcfcf}
+  .cptbl tfoot tr.cpdel td,.cptbl tfoot tr.cpdel td:first-child{background:#ffe9d9;border-bottom:0}
+  @media(max-width:640px){.cpgrid{grid-template-columns:minmax(0,1fr)}.cppanel .cmwrap{position:static}.cppanel{position:relative}.cppanel .cppop{top:84px;left:12px;right:12px;width:auto}}
   .cmbtn{font:inherit;font-size:12px;line-height:16px;min-width:200px;text-align:left;cursor:pointer;padding:4px 28px 4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);white-space:nowrap}
   .cmpop{position:absolute;top:100%;left:0;margin-top:6px;z-index:60;background:#fff;border:1px solid #e3e5e8;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:10px;min-width:340px;max-height:360px;overflow:auto}
   .cmacts{display:flex;align-items:center;gap:10px;margin-bottom:8px}
@@ -321,7 +344,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 <script>window.__ENC = null;</script>
 <script>
 (function () {
-  var ROUTES = [['home', '홈'], ['summary', '현황'], ['funnel', '퍼널'], ['applicant', '지원자'], ['media-campaign', '매체'], ['media-content', '콘텐츠'], ['compare', '기간 비교']];
+  var ROUTES = [['home', '홈'], ['summary', '현황'], ['funnel', '퍼널'], ['applicant', '지원자'], ['media-campaign', '매체'], ['media-content', '콘텐츠'], ['compare', '비교']];
   var GORDER = { BEJV: 0, CLD: 1, AINLP: 2, '기타': 3 };
   var D = null, sel = new Set(), qVal = '', mcQ = '', mtQ = '', rtQ = '', CUR = null, COH_OPEN = { '2026': false, '2027': true };
   var G = {}, CMP = { mode: 'none' }, LOC = {}, PK = null;
@@ -1161,27 +1184,126 @@ var DELTA_ON = false;
       '<div class="notice">열 이름을 누르면 정렬, 옆의 깔때기를 누르면 그 열만 필터링합니다. 지원시작 캠페인은 해당 과정의 지원페이지를 처음 조회한 세션 기준, 첫유입은 그 user_id의 최초 획득 캠페인 중 kdt 캠페인만 표시합니다(기존 구글 시트와 같은 정의). user_id와 과정을 묶어 1건으로 봅니다. 테스트 지원은 제외합니다.</div></section>';
   }
 
-  function renderCompare() {
-    if (!sel.size) return noSel();
-    var A = resolve(G), B = compareOf(A);
-    var fallback = false;
-    if (!B || B.none) { B = prevOf(A); fallback = true; }
-    var head = pageHead('기간 비교', 'A: ' + esc(A.text) + ' · B: ' + (B ? esc(B.text) : '없음'));
-    if (!B) return head + '<section class="card"><div class="empty">비교할 이전 기간 데이터가 없습니다. 상단 "비교"에서 기간을 직접 고르세요.</div></section>';
-    var a = agg(rowsCD(A)), b = agg(rowsCD(B));
-    var cpaA = a.st ? a.cost / a.st : null, cpaB = b.st ? b.cost / b.st : null;
-    var kpis = [K('비용 (VAT 포함)', a.cost, fW, b.cost, 'A 기간'), K('지원시작', a.st, fN, b.st, 'A 기간'), K('지원완료', a.cp, fN, b.cp, 'A 기간'), K('지원 1건당 비용', cpaA, fW, cpaB, 'A 기간')];
-    var rowsT = Array.from(sel).sort(function (x, y) { return (GORDER[grp(x)] - GORDER[grp(y)]) || (ord(x) - ord(y)); }).map(function (c) {
-      var ra = agg(rowsCD(A).filter(function (r) { return r.class === c; })), rb = agg(rowsCD(B).filter(function (r) { return r.class === c; }));
-      return '<tr><td class="l name">' + esc(lbl(c)) + '</td><td>' + fW(ra.cost) + '</td><td>' + fW(rb.cost) + '</td><td>' + dlt(ra.cost, rb.cost) + '</td>' +
-        '<td>' + fN(ra.st) + '</td><td>' + fN(rb.st) + '</td><td>' + dlt(ra.st, rb.st) + '</td>' +
-        '<td>' + fN(ra.cp) + '</td><td>' + fN(rb.cp) + '</td><td>' + dlt(ra.cp, rb.cp) + '</td>' +
-        '<td>' + pt(pct(ra.cp, ra.st)) + '</td><td>' + pt(pct(rb.cp, rb.st)) + '</td></tr>';
+  // ---------- 비교 탭: 비교 A와 비교 B의 과정, 기간을 각각 고른다 ----------
+  var CP_MODES = [['period', '같은 과정 · 다른 기간'], ['course', '다른 과정 · 같은 기간'], ['free', '과정 · 기간 모두 다르게']];
+  var CP = { mode: 'period', A: {}, B: {} }, CP_OPEN = null, CP_Q = '';
+  var cpDiv = function (a, b, m) { return b ? a / b * (m || 1) : null; };
+  var CP_COLS = [
+    { k: 'cost', t: '비용', f: fW, v: function (o) { return o.cost; } },
+    { k: 'imp', t: '노출', f: fN, v: function (o) { return o.imp; } },
+    { k: 'clk', t: '클릭', f: fN, v: function (o) { return o.clk; } },
+    { k: 'cpm', t: 'CPM', f: fW, v: function (o) { return cpDiv(o.cost, o.imp, 1000); }, d: '비용 ÷ 노출 × 1,000' },
+    { k: 'ctr', t: 'CTR', p: 2, v: function (o) { return cpDiv(o.clk, o.imp, 100); }, d: '클릭 ÷ 노출' },
+    { k: 'cpc', t: 'CPC', f: fW, v: function (o) { return cpDiv(o.cost, o.clk); }, d: '비용 ÷ 클릭' },
+    { k: 'btn', t: '지원버튼클릭', f: fN, v: function (o) { return o.btn; }, d: 'GA4 과정 페이지 기준' },
+    { k: 'st', t: '지원시작', f: fN, v: function (o) { return o.st; }, d: '어드민 기준' },
+    { k: 'cp', t: '지원완료', f: fN, v: function (o) { return o.cp; }, d: '어드민 기준' },
+    { k: 'cpab', t: '버튼클릭CPA', f: fW, c: 1, v: function (o) { return cpDiv(o.cost, o.btn); }, d: '비용 ÷ 지원버튼클릭' },
+    { k: 'cpas', t: '지원시작CPA', f: fW, c: 1, v: function (o) { return cpDiv(o.cost, o.st); }, d: '비용 ÷ 지원시작' },
+    { k: 'cac', t: '지원완료CAC', f: fW, c: 1, v: function (o) { return cpDiv(o.cost, o.cp); }, d: '비용 ÷ 지원완료' },
+    { k: 'rst', t: '지원시작률', p: 1, c: 1, v: function (o) { return cpDiv(o.st, o.clk, 100); }, d: '지원시작 ÷ 클릭' },
+    { k: 'rcp', t: '지원완료율', p: 1, c: 1, v: function (o) { return cpDiv(o.cp, o.st, 100); }, d: '지원완료 ÷ 지원시작' }
+  ];
+  var CP_HIDE = {};
+  try { (JSON.parse(localStorage.getItem('dash2027.cmpHide')) || []).forEach(function (k) { CP_HIDE[k] = 1; }); } catch (e) {}
+  var cpSort = function (list) { return list.slice().sort(function (x, y) { return (GORDER[grp(x)] - GORDER[grp(y)]) || (ord(x) - ord(y)) || (x < y ? -1 : 1); }); };
+  var cpSide = function (k) {
+    if (k === 'A') return { cls: CP.A.cls || Array.from(sel), R: resolve(CP.A.r || G) };
+    var A = cpSide('A');
+    return { cls: CP.mode === 'period' ? A.cls : (CP.B.cls || []),
+      R: CP.mode === 'course' ? A.R : CP.B.r ? resolve(CP.B.r) : ((!CP.A.r && compareOf(A.R)) || prevOf(A.R)) };
+  };
+  var cpVal = function (cls, R) {
+    var o = { cost: 0, imp: 0, clk: 0, btn: 0, st: 0, cp: 0 }, has = {};
+    if (!R) return o;
+    cls.forEach(function (c) { has[c] = 1; });
+    D.classDaily.forEach(function (r) { if (!has[r.class] || !inR(r.date, R)) return; o.cost += r.cost; o.imp += r.impressions || 0; o.clk += r.clicks || 0; o.st += r.apply_start; o.cp += r.apply_complete; });
+    (D.ga4Funnel || []).forEach(function (r) { if (r.ev === 'kdt_apply_btn_click' && has[r.cls] && inR(r.date, R)) o.btn += r.users; });
+    return o;
+  };
+  var cpSpan = function (R) {
+    if (!R) return '기간 없음';
+    var y = today.slice(0, 4), one = function (s, full) { return full ? s.replace(/-/g, '/') : md(s); };
+    var fy = R.from.slice(0, 4) !== y || R.to.slice(0, 4) !== y;
+    return R.from === R.to ? one(R.from, fy) : one(R.from, fy) + '~' + one(R.to, fy && R.to.slice(0, 4) !== R.from.slice(0, 4));
+  };
+  // 모집 기간은 데이터가 있는 범위 안에서, 진행 중이면 어제까지만 쓴다
+  var cpRecruit = function (cls) {
+    if (cls.length !== 1) return null;
+    var m = metaOf(cls[0]); if (!m || !m.start || !m.end) return null;
+    var t = m.end < today ? m.end : addD(today, -1);
+    if (t < m.start || t < D.period_from) return null;
+    return { from: m.start < D.period_from ? D.period_from : m.start, to: t, cut: m.start < D.period_from };
+  };
+  var cpFmt = function (c, v) { return c.p ? pt(v, c.p) : c.f(v); };
+  var cpDelta = function (c, a, b) {
+    if (a === null || b === null) return '-';
+    var d = c.p ? a - b : b ? (a - b) / b * 100 : null;
+    if (d === null) return '-';
+    var s = Math.abs(d).toFixed(c.p || 1);
+    return (Number(s) === 0 ? '' : d > 0 ? '▲ ' : '▼ ') + s + (c.p ? '%p' : '%');
+  };
+  var cpPop = function (k, cls) {
+    var q = CP_Q.trim().toLowerCase(), all = allClasses();
+    var body = ['2027', '2026'].map(function (coh) {
+      var list = all.filter(function (c) { return cohOf(c) === coh && (!q || lbl(c).toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0); });
+      return list.length ? '<div class="chgh">' + coh + ' 과정 (' + list.length + ')</div>' + list.map(function (c) {
+        var on = cls.indexOf(c) >= 0;
+        return '<div class="chgrow"><button type="button" id="cpt-' + esc(c) + '" class="chgtick' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="cpTog" data-k="' + k + '" data-c="' + esc(c) + '"><span class="chgbox">' + (on ? '✓' : '') + '</span><b>' + esc(lbl(c)) + '</b><span class="chgst">' + statusOf(c) + '</span></button></div>';
+      }).join('') : '';
     }).join('');
-    return head +
-      '<section class="card"><div class="card-h"><h2>전체 합계</h2><span class="hint">' + (fallback ? '비교 기간 미지정 · 직전 같은 기간과 비교' : (CMP.mode === 'custom' ? '비교 기간 직접 지정' : '직전 같은 기간과 비교')) + ' · 변화율은 B 대비 A</span></div><div class="kpis">' + kpis.join('') + '</div></section>' +
-      '<section class="card"><div class="card-h"><h2>과정별 비교</h2><span class="hint">A ' + esc(A.text) + ' / B ' + esc(B.text) + '</span></div><div class="tbl"><table><thead><tr><th class="l">과정</th><th>비용 A</th><th>비용 B</th><th>변화</th><th>지원시작 A</th><th>지원시작 B</th><th>변화</th><th>지원완료 A</th><th>지원완료 B</th><th>변화</th><th>완료율 A</th><th>완료율 B</th></tr></thead><tbody>' + rowsT + '</tbody></table></div></section>';
+    return '<div class="chgpop cppop" role="dialog" aria-label="비교 ' + k + ' 과정 선택"><input type="search" id="cpq" class="search" style="width:100%;box-sizing:border-box;margin-bottom:8px" placeholder="과정 검색" value="' + esc(CP_Q) + '">' +
+      '<div class="chgacts"><button type="button" class="btn ghost" data-act="cpNone" data-k="' + k + '">전체 해제</button></div>' + (body || '<div class="empty">검색 결과가 없습니다.</div>') + '</div>';
+  };
+  var cpPanel = function (k, S) {
+    var lockC = k === 'B' && CP.mode === 'period', lockR = k === 'B' && CP.mode === 'course', rec = cpRecruit(S.cls), R = S.R;
+    var chips = cpSort(S.cls).map(function (c) { return '<span class="cpchip">' + esc(lbl(c)) + (lockC ? '' : '<button type="button" data-act="cpTog" data-k="' + k + '" data-c="' + esc(c) + '" aria-label="' + esc(lbl(c)) + ' 빼기">×</button>') + '</span>'; }).join('');
+    return '<div class="cppanel"><h3><span class="cpb cpb' + k + '">' + k + '</span>비교 ' + k + '</h3>' +
+      '<div class="cprow"><span class="cpl">과정</span><div class="cpr">' + chips +
+        (lockC ? '<span class="hint">비교 A와 같은 과정</span>' : '<span class="cmwrap"><button type="button" id="cpo-' + k + '" class="btn' + (S.cls.length ? '' : ' primary') + '" data-act="cpOpen" data-c="' + k + '" aria-expanded="' + (CP_OPEN === k) + '">' + (S.cls.length ? '과정 변경' : '과정 고르기') + ' ▾</button>' + (CP_OPEN === k ? cpPop(k, S.cls) : '') + '</span>') + '</div></div>' +
+      '<div class="cprow"><span class="cpl">기간</span><div class="cpr">' +
+        (lockR ? '<b>' + R.from.replace(/-/g, '/') + ' ~ ' + R.to.replace(/-/g, '/') + '</b>' : '<button type="button" class="dbtn" data-pick="cmp:' + k + '">' + (R ? R.from.replace(/-/g, '/') + ' ~ ' + R.to.replace(/-/g, '/') : '기간 고르기') + '</button>') +
+        '<span class="hint">' + (R ? dayCount(R.from, R.to) + '일' : '') + (lockR ? ' · 비교 A와 같은 기간' : '') + '</span>' +
+        (lockR || !rec ? '' : '<button type="button" class="seg' + (R && R.from === rec.from && R.to === rec.to ? ' on' : '') + '" data-act="cpRec" data-c="' + k + '">모집 기간' + (rec.cut ? ' (12/01부터)' : '') + '</button>') +
+        (k === 'B' && !lockR && prevOf(cpSide('A').R) ? '<button type="button" class="seg' + (!CP.B.r && (CP.A.r || CMP.mode !== 'custom') ? ' on' : '') + '" data-act="cpPrev">A의 직전 기간</button>' : '') +
+      '</div></div></div>';
+  };
+  function renderCompare() {
+    var A = cpSide('A'), B = cpSide('B'), S = { A: A, B: B };
+    var cols = CP_COLS.filter(function (c) { return !CP_HIDE[c.k]; });
+    var tds = function (o) { return cols.map(function (c) { return '<td' + (c.c ? ' class="comp"' : '') + '>' + cpFmt(c, c.v(o)) + '</td>'; }).join(''); };
+    var rows = ['A', 'B'].map(function (k) {
+      var s = S[k]; if (!s.R) return '';
+      return cpSort(s.cls).map(function (c) { return '<tr><td class="l"><span class="cpb cpb' + k + '">' + k + '</span> ' + esc(lbl(c)) + ' <span class="cpd">' + cpSpan(s.R) + '</span></td>' + tds(cpVal([c], s.R)) + '</tr>'; }).join('');
+    }).join('');
+    var va = cpVal(A.cls, A.R), vb = cpVal(B.cls, B.R), okA = A.cls.length && A.R, okB = B.cls.length && B.R;
+    var none = cols.map(function (c) { return '<td' + (c.c ? ' class="comp"' : '') + '>-</td>'; }).join('');
+    var sumRow = function (k, ok, v) { return '<tr class="cpsum"><td class="l">비교 ' + k + ' <span class="cpd">' + (ok ? '과정 ' + S[k].cls.length + '개 · ' + cpSpan(S[k].R) : S[k].cls.length ? '기간을 골라 주세요' : '과정을 골라 주세요') + '</span></td>' + (ok ? tds(v) : none) + '</tr>'; };
+    var foot = sumRow('A', okA, va) + sumRow('B', okB, vb) + '<tr class="cpdel"><td class="l">증감률 <span class="cpd">B 대비 A</span></td>' + (okA && okB ? cols.map(function (c) { return '<td>' + cpDelta(c, c.v(va), c.v(vb)) + '</td>'; }).join('') : none) + '</tr>';
+    var pick = '<span class="cmwrap"><button type="button" id="cpo-col" class="btn" data-act="cpOpen" data-c="col" aria-expanded="' + (CP_OPEN === 'col') + '">열 선택 ' + cols.length + '/' + CP_COLS.length + ' ▾</button>' + (CP_OPEN === 'col' ? '<div class="chgpop cppop cpcols" role="dialog" aria-label="표시할 열 선택"><div class="chgacts"><button type="button" class="btn ghost" data-act="cpColAll">모두 표시</button></div>' + CP_COLS.map(function (c) { var on = !CP_HIDE[c.k]; return '<div class="chgrow"><button type="button" id="cpc-' + c.k + '" class="chgtick' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="cpCol" data-c="' + c.k + '"><span class="chgbox">' + (on ? '✓' : '') + '</span><b>' + c.t + '</b></button></div>'; }).join('') + '</div>' : '') + '</span>';
+    return pageHead('비교', '과정과 기간을 자유롭게 골라 두 묶음을 비교합니다') +
+      '<section class="card"><div class="card-h"><div class="segs">' + CP_MODES.map(function (m) { return '<button type="button" id="cpm-' + m[0] + '" class="seg' + (CP.mode === m[0] ? ' on' : '') + '" aria-pressed="' + (CP.mode === m[0]) + '" data-act="cpMode" data-c="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div><button type="button" class="chg" data-act="cpReset">처음 상태로</button></div>' +
+        '<div class="cpgrid">' + cpPanel('A', A) + cpPanel('B', B) + '</div></section>' +
+      '<section class="card"><div class="card-h"><h2>비교 결과</h2><div class="card-ctl">' + pick + '</div></div>' +
+        '<div class="tbl cptbl"><table><thead><tr><th class="l">과정</th>' + cols.map(function (c) { return '<th' + (c.c ? ' class="comp"' : '') + (c.d ? ' title="' + c.d + '"' : '') + '>' + c.t + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody><tfoot>' + foot + '</tfoot></table></div>' +
+        '<div class="notice">증감률은 (A - B) ÷ B입니다. CTR, 지원시작률, 지원완료율은 두 비율의 차이(%p)로 표시합니다. 지원시작과 지원완료는 어드민 기준(광고 외 유입 포함), 지원버튼클릭은 GA4 과정 페이지 기준이라 GA4 광고 유입만 세는 매체 탭과 숫자가 다릅니다.</div></section>';
   }
+  var cpRender = function () { var p = document.querySelector('.cppop'), t = p ? p.scrollTop : 0, w = document.querySelector('.cptbl'), x = w ? w.scrollLeft : 0, y = window.scrollY; render(); p = document.querySelector('.cppop'); if (p) p.scrollTop = t; w = document.querySelector('.cptbl'); if (w) w.scrollLeft = x; window.scrollTo(0, y); };
+  var cpAct = function (a, t) {
+    var c = t.getAttribute('data-c'), k = t.getAttribute('data-k');
+    if (a === 'cpOpen') { CP_OPEN = CP_OPEN === c ? null : c; CP_Q = ''; }
+    else if (a === 'cpMode') { CP.mode = c; CP_OPEN = null; }
+    else if (a === 'cpReset') { CP = { mode: 'period', A: {}, B: {} }; CP_OPEN = null; }
+    else if (a === 'cpTog') { var l = cpSide(k).cls.slice(), i = l.indexOf(c); if (i >= 0) l.splice(i, 1); else l.push(c); CP[k].cls = l; }
+    else if (a === 'cpNone') CP[k].cls = [];
+    else if (a === 'cpRec') { var r = cpRecruit(cpSide(c).cls); if (r) CP[c].r = { from: r.from, to: r.to, label: '모집 기간' }; }
+    else if (a === 'cpPrev') { var pr = prevOf(cpSide('A').R); CP.B.r = CMP.mode === 'custom' && !CP.A.r ? { from: pr.from, to: pr.to, label: '직전 기간' } : null; }
+    else {
+      if (a === 'cpColAll') CP_HIDE = {}; else if (CP_HIDE[c]) delete CP_HIDE[c]; else CP_HIDE[c] = 1;
+      try { localStorage.setItem('dash2027.cmpHide', JSON.stringify(Object.keys(CP_HIDE))); } catch (e) {}
+    }
+    cpRender();
+  };
 
   var MC_PICK = null;
   function renderMediaCampaign() {
@@ -1454,7 +1576,8 @@ var DELTA_ON = false;
     var r = route(), act = document.activeElement && document.activeElement.id, pos = null;
     try { pos = act ? document.activeElement.selectionStart : null; } catch (e) { pos = null; }
     $('#nav').innerHTML = ROUTES.map(function (x) { return '<a href="#/' + x[0] + '" data-route="' + x[0] + '" class="' + (x[0] === 'compare' ? 'cmpbtn ' : '') + (x[0] === r ? 'on' : '') + '">' + x[1] + '</a>'; }).join('');
-    $('#selbar').innerHTML = '<div class="selrow"><span class="selhead">선택한 과정</span>' + (Array.from(sel).sort(function (a, b) { return (GORDER[grp(a)] - GORDER[grp(b)]) || (ord(a) - ord(b)); }).map(function (c) { return '<span class="chip2 on" style="padding:3px 4px 3px 10px;cursor:default"><b>' + esc(lbl(c)) + '</b><button class="sel-x" data-act="tog" data-c="' + esc(c) + '">×</button></span>'; }).join('') || '<span class="muted">없음 · 과정 변경에서 고르세요</span>') + '<span class="chgwrap"><button type="button" class="chg" data-act="chgOpen" aria-expanded="' + (CHG.open ? 'true' : 'false') + '">과정 변경 ▾</button>' + (CHG.open ? chgPanel() : '') + '</span></div>' +
+    if (r === 'compare') $('#selbar').innerHTML = '<div class="selrow">비교 A와 비교 B의 과정, 기간은 아래에서 고릅니다. 여기서 바꿔도 다른 탭의 선택은 그대로입니다.</div>';
+    else $('#selbar').innerHTML = '<div class="selrow"><span class="selhead">선택한 과정</span>' + (Array.from(sel).sort(function (a, b) { return (GORDER[grp(a)] - GORDER[grp(b)]) || (ord(a) - ord(b)); }).map(function (c) { return '<span class="chip2 on" style="padding:3px 4px 3px 10px;cursor:default"><b>' + esc(lbl(c)) + '</b><button class="sel-x" data-act="tog" data-c="' + esc(c) + '">×</button></span>'; }).join('') || '<span class="muted">없음 · 과정 변경에서 고르세요</span>') + '<span class="chgwrap"><button type="button" class="chg" data-act="chgOpen" aria-expanded="' + (CHG.open ? 'true' : 'false') + '">과정 변경 ▾</button>' + (CHG.open ? chgPanel() : '') + '</span></div>' +
       '<div class="selrow">' + gnbCtl() + '</div>';
     $('#app').innerHTML = RENDER[r]();
     fitKpis();
@@ -1481,6 +1604,7 @@ var DELTA_ON = false;
     var lnT = e.target.closest('[data-line]'); if (lnT) { var lm = lnT.getAttribute('data-line'); LINE_SEL[lm] = !LINE_SEL[lm]; var yy0 = window.scrollY; render(); window.scrollTo(0, yy0); return; }
     var t = e.target.closest('[data-act]'); if (t) {
       var a = t.getAttribute('data-act');
+      if (a.slice(0, 2) === 'cp') { cpAct(a, t); return; }
       if (a === 'chgOpen') { CHG.open = !CHG.open; render(); return; }
       if (a === 'chgCoh') { var cg = t.getAttribute('data-c'); CHG.coh[cg] = !CHG.coh[cg]; render(); return; }
       if (a === 'rtType') { var ty = t.getAttribute('data-c'); if (ty === '전체') delete RTF[11]; else RTF[11] = { v: [ty] }; rtRefresh(); return; }
@@ -1558,6 +1682,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
   document.addEventListener('input', function (e) {
     if (e.target.id === 'q') { qVal = e.target.value; render(); }
     if (e.target.id === 'chgq') { CHG.q = e.target.value; render(); }
+    else if (e.target.id === 'cpq') { CP_Q = e.target.value; render(); }
     else if (e.target.id === 'mcq') { mcQ = e.target.value; render(); }
     else if (e.target.id === 'rtq') { rtQ = e.target.value; rtSoon(rtRefresh); }
     else if (e.target.id === 'mtq') { mtQ = e.target.value; render(); }
@@ -1566,6 +1691,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
   var targetRange = function (tg) {
     if (tg === 'g') return resolve(G);
     if (tg === 'c') return CMP.mode === 'custom' ? resolve({ from: CMP.from, to: CMP.to }) : (prevOf(resolve(G)) || resolve(G));
+    if (tg.indexOf('cmp:') === 0) return cpSide(tg.slice(4)).R || resolve(G);
     return cardR(tg.slice(5));
   };
   var calHtml = function (first) {
@@ -1619,6 +1745,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     var c = clampRange(PK.from, PK.to), tg = PK.target;
     if (tg === 'g') { G = { from: c.from, to: c.to, label: PK.name || '자유 선택' }; LOC = {}; }
     else if (tg === 'c') { CMP = { mode: 'custom', from: c.from, to: c.to }; }
+    else if (tg.indexOf('cmp:') === 0) { CP[tg.slice(4)].r = { from: c.from, to: c.to, label: PK.name || '자유 선택' }; }
     else { var id = tg.slice(5); if (PK.inherit) delete LOC[id]; else LOC[id] = { from: c.from, to: c.to, label: PK.name || '자유 선택' }; }
     closePicker(); render();
   };
@@ -1668,9 +1795,10 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
 
   document.addEventListener('mousedown', function (e) {
     if (CM_CAMP_OPEN && !e.target.closest('.cmwrap')) { CM_CAMP_OPEN = false; render(); }
+    if (CP_OPEN && !e.target.closest('.cmwrap')) { CP_OPEN = null; var cpp = document.querySelector('.cppop'); if (cpp) { var cpo = cpp.previousElementSibling; if (cpo) cpo.setAttribute('aria-expanded', 'false'); cpp.remove(); } }
     if (CHG.open && !e.target.closest('.chgwrap')) { CHG.open = false; var cp = document.querySelector('.chgpop'); if (cp) cp.remove(); }
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && CHG.open) { CHG.open = false; render(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && CP_OPEN) { var cpk = CP_OPEN; CP_OPEN = null; cpRender(); var cpf = document.getElementById('cpo-' + cpk); if (cpf) cpf.focus(); } if (e.key === 'Escape' && CHG.open) { CHG.open = false; render(); } });
 
   document.addEventListener('click', function (e) {
     var t = e.target;
