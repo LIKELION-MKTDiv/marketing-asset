@@ -25,6 +25,7 @@ body{font-family:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',
 .defs{margin-top:12px}
 .defs summary{padding:10px 0;font-size:13px;color:var(--sub)}
 .tbl td.comp,.tbl th.comp{background:#fff1e6}
+.wk-tbl tr.sumrow td.comp{background:#fbe3d0}
 .tbl tr.grp td{border-top:2px solid #cfcfcf}
 .tbl tr.sumrow td{background:#f1f2f4;font-weight:700}
 .tbl td[data-dl]::after{content:none}
@@ -634,7 +635,7 @@ var DELTA_ON = false;
       W.forEach(function (w, wi) {
         var rows = D.classDaily.filter(function (r) { return sel.has(r.class) && g.filt(r) && r.date >= w.from && r.date <= w.to && r.date < today; });
         var has = rows.length > 0, a = agg(rows);
-        var cur = { has: has, cost: a.cost, st: a.st, cp: a.cp, cpa: a.st ? a.cost / a.st : null, cac: a.cp ? a.cost / a.cp : null, rate: a.st ? a.cp / a.st * 100 : null };
+        var cur = { has: has, cost: a.cost, st: a.st, cp: a.cp, cn: a.cn, cpa: a.st ? a.cost / a.st : null, cac: a.cp ? a.cost / a.cp : null, rate: a.st ? a.cp / a.st * 100 : null };
         var dl = function (key, pp) {
           if (!prev || !prev.has || !cur.has) return '';
           var p = prev[key], v = cur[key];
@@ -652,15 +653,15 @@ var DELTA_ON = false;
         if (wi === 0 && gi > 0) tr.push('grp');
         body += '<tr' + (tr.length ? ' class="' + tr.join(' ') + '"' : '') + '><td class="l name">' + esc(g.name) + '</td><td class="l">' + w.n + '주차</td><td class="l muted">' + md(w.from) + ' ~ ' + md(w.to) + '</td>' +
           cell(has, '₩' + won(cur.cost), 'cost') + cell(has, won(cur.st), 'st') + cell(has, won(cur.cp), 'cp') +
-          cell(cur.cpa !== null, cur.cpa !== null ? '₩' + won(Math.round(cur.cpa)) : '', 'cpa') +
-          cell(cur.cac !== null, cur.cac !== null ? '₩' + won(Math.round(cur.cac)) : '', 'cac') +
-          cell(cur.rate !== null, cur.rate !== null ? pt(cur.rate) : '', 'rate', true, 'comp') + '</tr>';
+          cell(cur.cpa !== null, cur.cpa !== null ? '₩' + won(Math.round(cur.cpa)) : '', 'cpa', false, 'comp') +
+          cell(cur.cac !== null, cur.cac !== null ? '₩' + won(Math.round(cur.cac)) : '', 'cac', false, 'comp') +
+          cell(cur.rate !== null, cur.rate !== null ? pt(cur.rate) : '', 'rate', true, 'comp') + cell(has, won(cur.cn), 'cn') + '</tr>';
         prev = cur;
       });
     });
     return '<section class="card"><div class="card-h"><h2>주차별 성과</h2><span class="hint">' + y + '년 ' + m + '월</span></div>' +
       '<div class="share-bar"><button type="button" class="tog' + (DELTA_ON ? ' on' : '') + '" data-delta-tog>' + (DELTA_ON ? '증감 숨기기' : '증감 보기') + '</button></div>' +
-      '<div class="tbl wk-tbl' + (DELTA_ON ? ' show-delta' : '') + '" id="wkTbl"><table><thead><tr><th class="l">과정</th><th class="l">주차</th><th class="l">기간</th><th>비용</th><th>지원시작</th><th>지원완료</th><th>CPA</th><th>CAC</th><th class="comp">지원완료율</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+      '<div class="tbl wk-tbl' + (DELTA_ON ? ' show-delta' : '') + '" id="wkTbl"><table><thead><tr><th class="l">과정</th><th class="l">주차</th><th class="l">기간</th><th>비용</th><th>지원시작</th><th>지원완료</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원완료율</th><th>지원취소</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
       notes([['비용', 'VAT 포함'], ['집계', '전일까지'], ['증감', '직전 주차 대비 (지원완료율은 %p)']]) + '</section>';
   }
     function renderSummary() {
