@@ -59,11 +59,13 @@ jobs:
               raise SystemExit("too few BigQuery names, abort so nothing is deleted")
           print("bq meta names", len(WANT), flush=True)
           base = "https://graph.facebook.com/v19.0"
-          def get(u, p=None):
-              for i in range(4):
+          def get(u, p=None, tries=4):
+              for i in range(tries):
                   rr = requests.get(u, params=p, timeout=60)
                   if rr.status_code == 200:
                       return rr.json()
+                  if tries == 1:
+                      break
                   print("meta retry", rr.status_code, flush=True)
                   time.sleep(4 * (i + 1))
               return None
@@ -79,11 +81,59 @@ jobs:
               url = (j.get("paging") or {}).get("next")
               params = None
           print("matched ads", len(ids), flush=True)
+          # 저장 방식 버전. 바꾸면 모든 소재를 한 번 다시 받는다
+          VER = "@2"
+          MIN_SIDE = 600   # 긴 변이 이보다 작으면 다음 후보를 찾는다
+          MAX_SIDE = 1080
           def src_of(item):
               nm, aid = item
-              j = get(base + "/" + str(aid), {"access_token": TOKEN, "fields": "creative{id,image_url,thumbnail_url}"}) or {}
-              cr = j.get("creative") or {}
-              return nm, cr.get("id") or "", (cr.get("image_url") or cr.get("thumbnail_url"))
+              j = get(base + "/" + str(aid), {"access_token": TOKEN, "fields": "creative{id}"}) or {}
+              return nm, (j.get("creative") or {}).get("id") or ""
+          def candidates(cid):
+              # 원본 이미지 > 이미지 라이브러리 > 영상 썸네일 > 1080px로 요청한 미리보기 순서
+              cr = get(base + "/" + cid, {"access_token": TOKEN, "fields": "image_url,image_hash,thumbnail_url,video_id,object_story_spec,asset_feed_spec", "thumbnail_width": MAX_SIDE, "thumbnail_height": MAX_SIDE}) or {}
+              spec = cr.get("object_story_spec") or {}
+              feed = cr.get("asset_feed_spec") or {}
+              link, vdata, photo = spec.get("link_data") or {}, spec.get("video_data") or {}, spec.get("photo_data") or {}
+              fvids = feed.get("videos") or []
+              if cr.get("image_url"):
+                  yield "original", cr["image_url"]
+              hashes = [cr.get("image_hash"), link.get("image_hash"), photo.get("image_hash"), vdata.get("image_hash")]
+              hashes += [c.get("image_hash") for c in link.get("child_attachments") or []][:1]
+              hashes += [i.get("hash") for i in feed.get("images") or []] + [v.get("thumbnail_hash") for v in fvids]
+              hashes = list(dict.fromkeys(h for h in hashes if h))
+              if hashes:
+                  r2 = get(base + "/" + ACC + "/adimages", {"access_token": TOKEN, "hashes": json.dumps(hashes[:20]), "fields": "url,width,height"}, 2) or {}
+                  # 피드용(4:5)에 가까운 이미지를 먼저 쓴다
+                  for im in sorted(r2.get("data") or [], key=lambda x: abs((x.get("width") or 1) / (x.get("height") or 1) - 0.8)):
+                      if im.get("url"):
+                          yield "library", im["url"]
+              vids = list(dict.fromkeys(v for v in [cr.get("video_id"), vdata.get("video_id")] + [v.get("video_id") for v in fvids] if v))
+              for vid in vids[:3]:
+                  r3 = get(base + "/" + str(vid) + "/thumbnails", {"access_token": TOKEN, "fields": "uri,width,height,is_preferred"}, 1) or {}
+                  for t in sorted(r3.get("data") or [], key=lambda x: (not x.get("is_preferred"), -(x.get("width") or 0)))[:3]:
+                      if t.get("uri"):
+                          yield "video", t["uri"]
+              for u in [vdata.get("image_url")] + [v.get("thumbnail_url") for v in fvids]:
+                  if u:
+                      yield "video", u
+              if cr.get("thumbnail_url"):
+                  yield "preview", cr["thumbnail_url"]
+          def best_image(cid):
+              best, kind = None, "none"
+              for k, u in candidates(cid):
+                  try:
+                      ir = requests.get(u, timeout=60)
+                      ir.raise_for_status()
+                      im = Image.open(io.BytesIO(ir.content)).convert("RGB")
+                  except Exception as e:
+                      print("candidate skip", k, type(e).__name__, flush=True)
+                      continue
+                  if best is None or max(im.size) > max(best.size):
+                      best, kind = im, k
+                  if max(best.size) >= MIN_SIDE:
+                      break
+              return best, kind
           with ThreadPoolExecutor(max_workers=6) as ex:
               found = list(ex.map(src_of, list(ids.items())))
           lst = "https://storage.googleapis.com/storage/v1/b/%s/o" % BUCKET
@@ -102,36 +152,44 @@ jobs:
           print("existing objects", len(existing), flush=True)
           todo = []
           unchanged = 0
-          for nm, cid, src in found:
-              if not src:
+          for nm, cid in found:
+              if not cid:
                   continue
-              if existing.get(obj_name(nm)) == cid and obj_name(nm) in existing:
+              if existing.get(obj_name(nm)) == cid + VER:
                   unchanged += 1
                   continue
-              todo.append((nm, cid, src))
-          print("with image", len([1 for f in found if f[2]]), "unchanged", unchanged, "to process", len(todo), flush=True)
+              todo.append((nm, cid))
+          print("with creative", len([1 for f in found if f[1]]), "unchanged", unchanged, "to process", len(todo), flush=True)
           def work(item):
-              nm, cid, src = item
+              nm, cid = item
               try:
-                  ir = requests.get(src, timeout=60)
-                  ir.raise_for_status()
-                  im = Image.open(io.BytesIO(ir.content)).convert("RGB")
-                  im.thumbnail((800, 800), Image.LANCZOS)
+                  im, kind = best_image(cid)
+                  if im is None:
+                      return "none"
+                  small = max(im.size) < MIN_SIDE
+                  if small and obj_name(nm) in existing:
+                      ob = requests.get("https://storage.googleapis.com/%s/%s" % (BUCKET, obj_name(nm)), timeout=60).content
+                      old = Image.open(io.BytesIO(AES.decrypt(ob[:12], ob[12:], None)))
+                      if max(im.size) <= max(old.size):
+                          return "small, kept old"
+                  im.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
                   buf = io.BytesIO()
-                  im.save(buf, "WEBP", quality=80, method=4)
+                  im.save(buf, "WEBP", quality=82, method=4)
                   nonce = os.urandom(12)
                   blob = nonce + AES.encrypt(nonce, buf.getvalue(), None)
                   boundary = "thumbs" + os.urandom(8).hex()
-                  meta = json.dumps({"name": obj_name(nm), "contentType": "application/octet-stream", "metadata": {"creative": cid}})
+                  meta = json.dumps({"name": obj_name(nm), "contentType": "application/octet-stream", "metadata": {"creative": cid + (VER if not small else "@small")}})
                   body = ("--%s\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n%s\r\n--%s\r\nContent-Type: application/octet-stream\r\n\r\n" % (boundary, meta, boundary)).encode("utf-8") + blob + ("\r\n--%s--" % boundary).encode("utf-8")
                   up = requests.post("https://storage.googleapis.com/upload/storage/v1/b/%s/o?uploadType=multipart" % BUCKET, headers={**hdr(), "Content-Type": "multipart/related; boundary=" + boundary}, data=body, timeout=120)
                   up.raise_for_status()
-                  return 1
+                  return kind + (" small" if small else "")
               except Exception as e:
                   print("skip", type(e).__name__, flush=True)
-                  return 0
-          with ThreadPoolExecutor(max_workers=8) as ex:
-              done = sum(ex.map(work, todo))
+                  return "failed"
+          with ThreadPoolExecutor(max_workers=6) as ex:
+              done = {}
+              for k in ex.map(work, todo):
+                  done[k] = done.get(k, 0) + 1
           keep = set(obj_name(n) for n in WANT)
           deleted = 0
           for name in list(existing.keys()):
