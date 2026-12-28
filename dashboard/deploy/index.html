@@ -715,8 +715,8 @@ var DELTA_ON = false;
     }).join('');
     var det = pcs.map(function (x) {
       var d = dailyAgg(x.rows);
-      return '<details><summary>' + esc(lbl(x.c)) + ' 일자별 상세 (' + d.length + '일)</summary><div class="tbl" style="margin:8px 0 12px"><table><thead><tr><th class="l">날짜</th><th>비용</th><th>지원시작</th><th>지원완료</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원완료율</th><th>지원취소</th></tr></thead><tbody>' +
-        d.slice().reverse().map(function (r) { return '<tr><td class="l">' + r.date.replace(/-/g, '/') + '</td><td>₩' + won(r.cost) + '</td><td>' + won(r.st) + '</td><td>' + won(r.cp) + '</td><td class="comp">' + (r.st ? '₩' + won(r.cost / r.st) : '-') + '</td><td class="comp">' + (r.cp ? '₩' + won(r.cost / r.cp) : '-') + '</td><td class="comp">' + pt(rate(r.cp, r.st)) + '</td><td>' + won(r.cn) + '</td></tr>'; }).join('') +
+      return '<details><summary>' + esc(lbl(x.c)) + ' 일자별 상세 (' + d.length + '일)</summary><div class="tbl" style="margin:8px 0 12px"><table><thead><tr><th class="l">날짜</th><th>비용</th><th>지원시작</th><th>지원완료</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원완료율</th></tr></thead><tbody>' +
+        d.slice().reverse().map(function (r) { return '<tr><td class="l">' + r.date.replace(/-/g, '/') + '</td><td>₩' + won(r.cost) + '</td><td>' + won(r.st) + '</td><td>' + won(r.cp) + '</td><td class="comp">' + (r.st ? '₩' + won(r.cost / r.st) : '-') + '</td><td class="comp">' + (r.cp ? '₩' + won(r.cost / r.cp) : '-') + '</td><td class="comp">' + pt(rate(r.cp, r.st)) + '</td></tr>'; }).join('') +
         '</tbody></table></div></details>';
     }).join('');
     var fcData = pcs.map(function (x) {
