@@ -32,6 +32,10 @@ const CFG = {
   dataset: 'mkt_dashboard_test',
   ga4Dataset: 'analytics_465855462',
   mediaFrom: '2026-12-01',
+  // 지원자 집계 시작일 (매체 이력, GA4와 같은 기간)
+  adminFrom: '2025-12-01',
+  // 개인별 유입 경로 표는 이 날짜 이후 지원시작만 담는다
+  peopleFrom: '2026-12-01',
   ga4From: '2025-12-01',
   ga4RefreshDays: 7,
   ga4Version: 3,
@@ -193,11 +197,19 @@ function buildClasses({ targetRows, idx }) {
   return { classes: out, duplicates: dups };
 }
 
-// 2026 운영 시트에는 2025년 12월부터의 지원자가 함께 있어 2027 시트와 같은 기간(mediaFrom 이후 지원시작)만 남긴다
+// adminFrom 이후 지원시작만 남긴다
 function adminRowsSince(rows, from) {
   const i = (rows[0] || []).findIndex((h) => String(h).trim() === '최초작성일');
   if (i < 0) throw new Error('어드민 탭에 열이 없습니다: 최초작성일');
   return rows.filter((r, n) => n === 0 || (isoDate(cell(r, i)) || '') >= from);
+}
+
+function joinAdminRows(rows2026, rows2027) {
+  const head = (r) => JSON.stringify((r[0] || []).map((h) => String(h).trim()));
+  if (head(rows2026) !== head(rows2027)) throw new Error('2026, 2027 어드민 탭의 열 구성이 다릅니다');
+  const i = rows2026[0].findIndex((h) => String(h).trim() === '최초작성일');
+  const old = adminRowsSince(rows2026, CFG.adminFrom).filter((r, n) => n === 0 || isoDate(cell(r, i)) < CFG.mediaFrom);
+  return [...old, ...adminRowsSince(rows2027, CFG.mediaFrom).slice(1)];
 }
 
 // 지원자: 어드민 탭을 헤더 이름으로 읽고 집계값만 남긴다. 이메일은 테스트 판별에만, user_id는 중복 제거에만 쓴다.
@@ -225,10 +237,11 @@ function buildApplicants(adminRows) {
     return [...m.values()];
   };
   // 취소 사유는 3건 이상 나온 선택지만 그대로 두고, 직접 입력한 문장은 옮기지 않는다
+  const inPeople = rows.filter((r) => r.start && r.start >= CFG.peopleFrom);
   const cancelCount = {};
-  rows.forEach((r) => { if (r.cancelText) cancelCount[r.cancelText] = (cancelCount[r.cancelText] || 0) + 1; });
+  inPeople.forEach((r) => { if (r.cancelText) cancelCount[r.cancelText] = (cancelCount[r.cancelText] || 0) + 1; });
   // 개인별 행: 이름, 연락처, 이메일, 생년월일, 학교·직장 상세, 자기소개서는 담지 않는다
-  const people = rows.filter((r) => !r.test && r.uid).map((r) => [r.cls, r.start, r.done, r.uid, r.age, r.gender, r.status, r.pass,
+  const people = inPeople.filter((r) => !r.test && r.uid).map((r) => [r.cls, r.start, r.done, r.uid, r.age, r.gender, r.status, r.pass,
     r.naeka === 'OTHER' ? '미응답' : r.naeka, r.job, r.cancelText ? (cancelCount[r.cancelText] >= 3 ? r.cancelText : '기타 (직접 입력)') : '']);
   const applicant = group(rows, (r) => [r.cls, r.start, r.done, r.pass, r.status, r.test, r.cancelled]).map(({ k, users }) => ({
     class: k[0], start_date: k[1], complete_date: k[2], pass_status: k[3], apply_status: k[4], is_test: k[5], is_cancelled: k[6], n: users.size }));
@@ -236,9 +249,9 @@ function buildApplicants(adminRows) {
     .map(({ k, users }) => [...k.slice(0, 8), users.size, k[8]]);
   const essayFlag = group(rows.filter((r) => r.start), (r) => [r.cls, r.start, r.test ? 1 : 0, r.filled ? 1 : 0, r.naekaRaw]).map(({ k, n }) => [...k, n]);
   const real = rows.filter((r) => !r.test);
-  const starts = group(real.filter((r) => r.start && r.start >= CFG.mediaFrom), (r) => [r.cls, r.start]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
-  const dones = group(real.filter((r) => r.done && r.done >= CFG.mediaFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
-  const cancels = group(real.filter((r) => r.cancelled && r.done && r.done >= CFG.mediaFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
+  const starts = group(real.filter((r) => r.start && r.start >= CFG.adminFrom), (r) => [r.cls, r.start]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
+  const dones = group(real.filter((r) => r.done && r.done >= CFG.adminFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
+  const cancels = group(real.filter((r) => r.cancelled && r.done && r.done >= CFG.adminFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
   return { applicant, applicantProfile, essayFlag, starts, dones, cancels, people,
     stats: { rows: rows.length, starts: starts.reduce((a, r) => a + r.n, 0), completes: dones.reduce((a, r) => a + r.n, 0),
       maxStart: rows.reduce((m, r) => (r.start && r.start > m ? r.start : m), '') } };
@@ -258,7 +271,7 @@ function buildRoutes(people, routeRows, base, today) {
 function buildClassDaily(mediaDaily, ap) {
   const m = new Map();
   const at = (cls, date) => { const k = cls + '|' + date; if (!m.has(k)) m.set(k, { class: cls, date, cost: 0, impressions: 0, clicks: 0, apply_start: 0, apply_complete: 0, apply_cancelled: 0 }); return m.get(k); };
-  mediaDaily.filter((r) => r.date >= CFG.mediaFrom && r.class).forEach((r) => { const o = at(r.class, r.date); o.cost += r.cost; o.impressions += r.impressions; o.clicks += r.clicks; });
+  mediaDaily.filter((r) => r.class).forEach((r) => { const o = at(r.class, r.date); o.cost += r.cost; o.impressions += r.impressions; o.clicks += r.clicks; });
   ap.starts.forEach((r) => { at(r.cls, r.date).apply_start += r.n; });
   ap.dones.forEach((r) => { at(r.cls, r.date).apply_complete += r.n; });
   ap.cancels.forEach((r) => { at(r.cls, r.date).apply_cancelled += r.n; });
@@ -391,6 +404,7 @@ function assemble(src, base, today) {
     ga4: { from: src.ga4From, maxDate: maxOf(ga4Campaign), btn: sum(ga4Campaign, (r) => r[4]), pv: sum(ga4Campaign, (r) => r[5]), complete: sum(ga4Campaign, (r) => r[8]), funnelRows: ga4Funnel.length },
     applicantRoutes: { rows: applicantRoutes.length, types: routeTypes },
     sources: sources.map((s) => [s.name, s.updated_at, s.data_to].join(' | ')),
+    classDaily: { rows: classDaily.length, from: classDaily.reduce((m, r) => (r.date < m ? r.date : m), '9999'), cost: sum(classDaily, (r) => r.cost) },
     classes: classes.length, duplicateClassRows: duplicates, mediaCostNew: costNew, mediaCostBase: costBase, mediaCostChangeRatio: Number(change.toFixed(4)),
   };
   const problems = [];
@@ -403,7 +417,7 @@ function assemble(src, base, today) {
   if (ap.stats.starts < baseStarts * 0.9) problems.push(`지원시작이 ${baseStarts}건에서 ${ap.stats.starts}건으로 줄었습니다`);
   if (change > CFG.maxCostChangeRatio) problems.push(`매체 비용 변화가 ${(change * 100).toFixed(1)}%로 기준(${CFG.maxCostChangeRatio * 100}%)을 넘습니다`);
   const next = {
-    ...base, generatedAt: report.generatedAt, classes, classDaily,
+    ...base, period_from: CFG.adminFrom, generatedAt: report.generatedAt, classes, classDaily,
     mediaDaily: media.mediaDaily, mediaCampaign: media.mediaCampaign, mediaCampDaily: media.mediaCampDaily,
     mediaContent: media.mediaContent, mediaContentDaily: media.mediaContentDaily,
     applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, hrdConfirmed: buildHrd(src.targetRows),
@@ -499,10 +513,14 @@ async function loadSources(token, base, today) {
     return sheetValues(token, CFG.inputSheetId, `'${t.replace(/'/g, "''")}'!${cols}`);
   };
   const adminTab = async () => {
-    const a = CFG.adminTabs[CFG.adminSource];
-    const t = (await sheetTitles(token, a.sheetId)).get(a.gid);
-    if (!t) throw new Error(a.name + ' 탭을 찾지 못했습니다: gid ' + a.gid);
-    return adminRowsSince(await sheetValues(token, a.sheetId, `'${t.replace(/'/g, "''")}'!A1:AG`), CFG.mediaFrom);
+    const read = async (a) => {
+      const t = (await sheetTitles(token, a.sheetId)).get(a.gid);
+      if (!t) throw new Error(a.name + ' 탭을 찾지 못했습니다: gid ' + a.gid);
+      return sheetValues(token, a.sheetId, `'${t.replace(/'/g, "''")}'!A1:AG`);
+    };
+    if (CFG.adminSource === '2026') return adminRowsSince(await read(CFG.adminTabs[2026]), CFG.adminFrom);
+    // 2027 시트에는 mediaFrom 이후만 있으므로 그 이전 지원자는 2026 시트에서 이어 붙인다
+    return joinAdminRows(await read(CFG.adminTabs[2026]), await read(CFG.adminTabs[2027]));
   };
   const ga4From = ga4Start(base, today);
   const [indexRows, targetRows, manualRows, agencyRows, adminRows, hist, api, gc, gf, apiLoad, ga4Last, routeRows] = await Promise.all([
