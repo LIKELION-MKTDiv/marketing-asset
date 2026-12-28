@@ -1633,7 +1633,7 @@ var DELTA_ON = false;
         }).join('');
         weeks += '<div class="cal-w">' + days + bars + '</div>'; w = addD(w, 7);
       }
-      return '<section class="card cal-m' + (m === today.slice(0, 7) ? ' cur' : '') + '"><div class="cal-mh"><h3>' + Number(m.slice(0, 4)) + '년 ' + Number(m.slice(5)) + '월</h3><span class="hint">' + (inM.length ? '모집 ' + inM.length + '개' : '일정 없음') + '</span></div>' +
+      return '<section class="card cal-m' + (m === today.slice(0, 7) ? ' cur' : '') + '"><div class="cal-mh"><h3>' + Number(m.slice(0, 4)) + '년 ' + Number(m.slice(5)) + '월</h3><span class="hint">' + (inM.length ? '모집 ' + inM.length + '개' : '일정 미정') + '</span></div>' +
         '<div class="cal-w cal-dow">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (x, i) { return '<span class="' + (i > 4 ? 'we' : '') + '">' + x + '</span>'; }).join('') + '</div>' + weeks +
         (inM.length ? '<ul class="cal-l">' + inM.map(function (x) { return '<li><i class="' + barCls(x) + '"></i><b>' + esc(lbl(x.class)) + '</b><span>' + md(x.start) + ' ~ ' + md(x.end) + '</span></li>'; }).join('') + '</ul>' : '') + '</section>';
     };
