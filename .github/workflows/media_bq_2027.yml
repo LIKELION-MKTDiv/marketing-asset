@@ -21,6 +21,7 @@ concurrency:
 jobs:
   load-bq-2027:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: campaign_data_update
@@ -61,3 +62,13 @@ jobs:
           KAKAO_BUSINESS_TOKEN: ${{ secrets.KAKAO_BUSINESS_TOKEN }}
           KAKAO_AD_ACCOUNT_ID: ${{ secrets.KAKAO_AD_ACCOUNT_ID }}
         run: python main_bq_2027.py
+
+      - name: 실패 알림 예비 (스크립트가 알림을 보내기 전에 멈춘 경우)
+        if: (failure() || cancelled()) && github.event_name == 'repository_dispatch'
+        working-directory: /
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f "$RUNNER_TEMP/slack_failure_sent" ]; then exit 0; fi
+          curl -sS -X POST -H 'Content-Type: application/json' --data "{\"text\":\"❌ 2027 매체 데이터 적재 실패 (실행이 중간에 멈춤)\n<$RUN_URL|실행 기록 보기>\"}" "$SLACK_WEBHOOK_URL"

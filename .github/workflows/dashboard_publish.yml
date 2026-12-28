@@ -6,7 +6,7 @@ name: Dashboard Publish (2027)
 on:
   # 자동 실행: cron-job.org가 KST 09:00, 13:00, 18:00에 신호를 보냅니다.
   # GitHub 예약(schedule)은 5~7시간씩 늦어져 2026-12-28에 뺐습니다.
-  # 슬랙 알림은 신호의 client_payload.notify가 true일 때만 나갑니다.
+  # 완료 알림은 신호의 client_payload.notify가 true일 때만(09:00) 나갑니다. 실패 알림은 자동 실행이면 항상 나갑니다.
   repository_dispatch:
     types: [dashboard-publish]
   workflow_dispatch:
@@ -47,6 +47,8 @@ jobs:
         run: |
           DEPLOY_FLAG=""
           NOTIFY_FLAG=""
+          ALERT_FLAG=""
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then ALERT_FLAG="--alert"; fi
           if [ "${{ github.event_name }}" = "repository_dispatch" ] || [ "${{ inputs.deploy }}" = "true" ]; then
             DEPLOY_FLAG="--deploy"
           fi
@@ -54,7 +56,7 @@ jobs:
           if [ "${{ inputs.notify }}" = "true" ] || [ "${{ github.event.client_payload.notify }}" = "true" ]; then
             NOTIFY_FLAG="--notify"
           fi
-          node dashboard/auto/build_snapshot.mjs --out out $DEPLOY_FLAG $NOTIFY_FLAG
+          node dashboard/auto/build_snapshot.mjs --out out $DEPLOY_FLAG $NOTIFY_FLAG $ALERT_FLAG
 
       - name: 빌드 리포트 저장 (암호화 데이터와 평문은 저장하지 않음)
         if: always()
@@ -64,3 +66,12 @@ jobs:
           path: out/build_report.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: 실패 알림 예비 (스크립트가 알림을 보내기 전에 멈춘 경우)
+        if: (failure() || cancelled()) && github.event_name == 'repository_dispatch'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f "$RUNNER_TEMP/slack_failure_sent" ]; then exit 0; fi
+          curl -sS -X POST -H 'Content-Type: application/json' --data "{\"text\":\"❌ 마케팅 대시보드 업데이트 실패 (실행이 중간에 멈춤)\n<$RUN_URL|실행 기록 보기>\"}" "$SLACK_WEBHOOK_URL"
