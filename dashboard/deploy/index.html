@@ -110,6 +110,22 @@ tbody tr:last-child td{border-bottom:0}
 .name{font-weight:600}
 .muted{color:var(--mute)}
 .rt table{font-size:12px}.rt th,.rt td{padding-left:8px;padding-right:8px}.rt td.l{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rt th,.rt td{white-space:nowrap}
+.rt thead th{position:sticky;top:0;z-index:2}
+.rtfb{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:3px;padding:0;border:0;border-radius:5px;background:none;color:#b5b5b5;cursor:pointer;vertical-align:middle}
+.rtfb:hover{background:#ececec;color:var(--ink)}.rtfb.on{background:var(--brand);color:#fff}
+.rtfb:focus-visible,.rtpop button:focus-visible,.rtchip:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.rtbar{align-items:center}.rtbar .hint{margin-right:auto}.rtbar b{color:var(--brand)}.rt .rtnone{max-width:none;padding:28px 12px;color:var(--mute)}.rt .rtnone span{position:sticky;left:12px}
+.rtchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.rtchip{border:1px solid var(--brand);background:var(--brand-soft);color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtreset{border:0;background:none;color:var(--sub);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
+.rtpop{position:absolute;z-index:60;display:none;width:min(330px,calc(100vw - 16px));background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:12px;font-size:13px}
+.rtpop .search{width:100%;border-radius:8px}.rtph{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.rtph button,.rtnote button{border:0;background:none;color:var(--brand);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:2px 6px}
+.rttip{font-size:11px;color:var(--sub);margin-top:5px}.rtrange{display:flex;align-items:center;gap:6px}.rtrange .search{min-width:0}
+.rtseg{display:flex;gap:6px;margin-top:8px}.rtseg button{flex:1;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px;font:inherit;font-size:12px;cursor:pointer}.rtseg button[aria-pressed=true]{border-color:var(--brand);background:var(--brand-soft);font-weight:600}
+.rtnote{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub);margin:8px 0 4px;min-height:22px}
+.rtvals{max-height:240px;overflow:auto}.rtv{display:flex;align-items:center;gap:8px;padding:5px 4px;border-radius:6px;cursor:pointer}.rtv:hover{background:#f7f7f7}
+.rtv input{accent-color:var(--brand);margin:0;flex:none}.rtv span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35}.rtv em{font-style:normal;color:var(--sub);font-size:12px}
 .ok{color:var(--ok);font-weight:700}
 .over{color:#c0601a;font-weight:700}
 .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--mute-soft);color:var(--sub);font-weight:600}
@@ -307,7 +323,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 (function () {
   var ROUTES = [['home', '홈'], ['summary', '현황'], ['funnel', '퍼널'], ['applicant', '지원자'], ['media-campaign', '매체'], ['media-content', '콘텐츠'], ['compare', '기간 비교']];
   var GORDER = { BEJV: 0, CLD: 1, AINLP: 2, '기타': 3 };
-  var D = null, sel = new Set(), qVal = '', mcQ = '', mtQ = '', rtQ = '', RT_TYPE = '전체', CUR = null, COH_OPEN = { '2026': false, '2027': true };
+  var D = null, sel = new Set(), qVal = '', mcQ = '', mtQ = '', rtQ = '', CUR = null, COH_OPEN = { '2026': false, '2027': true };
   var G = {}, CMP = { mode: 'none' }, LOC = {}, PK = null;
   var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   var DMAX = today;
@@ -958,21 +974,191 @@ var DELTA_ON = false;
       '<section class="card"><div class="card-h"><h2>연령대 × 성별</h2><span class="hint">지원시작 기준 연령대 내 비중 · 지원완료(완료일 기준, 취소 제외)</span></div><div class="tbl"><table><thead><tr><th class="l">연령대</th><th>남</th><th>여</th><th>미분류</th><th>지원시작 합계</th><th>지원완료</th><th class="comp">지원완료율</th></tr></thead><tbody>' + cross + '</tbody></table></div></section>' +
       '<section class="card"><div class="card-h"><h2>연령대 × 소속 상태</h2><span class="hint">상태1(t열) · 지원시작 기준 연령대 내 비중</span></div><div class="tbl"><table><thead><tr><th class="l">연령대</th>' + ST1.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '<th>지원시작 합계</th></tr></thead><tbody>' + crossS1 + '</tbody></table></div></section>' + routeCard(R);
   }
-  // 지원자(user_id)별 유입 경로
-  function routeCard(R) {
-    var all = (D.applicantRoutes || []).filter(function (r) { return sel.has(r[0]) && r[1] && inR(r[1], R); });
-    var TY = ['전체', '과정 광고', 'CRM·브랜드 등', '광고 외 유입', '확인 불가', '매칭 안 됨'], nT = {}; all.forEach(function (r) { nT[r[11]] = (nT[r[11]] || 0) + 1; }); nT['전체'] = all.length;
-    var q = rtQ.trim().toLowerCase();
-    var f = all.filter(function (r) { return (RT_TYPE === '전체' || r[11] === RT_TYPE) && (!q || (r.join(' ') + ' ' + lbl(r[0])).toLowerCase().indexOf(q) >= 0); });
-    var MAX = 1000, td = function (v, l) { return '<td' + (l ? ' class="l" title="' + esc(v || '') + '"' : '') + '>' + (v ? esc(v) : '<span class="muted">-</span>') + '</td>'; };
-    var tr = f.slice(0, MAX).map(function (r) {
-      return '<tr>' + td(lbl(r[0]), true) + td(r[1]) + td(r[2]) + td(r[3]) + td(r[4]) + td(r[5]) + td(r[6]) + td(r[7]) + td(r[8]) + td(r[9]) +
-        '<td class="comp">' + esc(r[11]) + '</td>' + td(r[12], true) + td(r[13], true) + td(r[14], true) + td(r[15], true) + td(r[16], true) + td(r[17], true) + td(r[10], true) + '</tr>';
+  // 지원자(user_id)별 유입 경로. 열 머리글의 필터 버튼으로 열마다 거른다
+  // i: applicantRoutes 행에서의 위치, k: 필터 종류 (list 목록, date 기간, num 범위, text 검색, utm 검색 + 목록)
+  var RT_COLS = [
+    { i: 0, t: '과정', k: 'list', l: true }, { i: 1, t: '지원시작일', k: 'date' }, { i: 2, t: '지원완료일', k: 'date' }, { i: 3, t: 'user_id', k: 'text' },
+    { i: 4, t: '나이', k: 'num' }, { i: 5, t: '성별', k: 'list' }, { i: 6, t: '지원상태', k: 'list' }, { i: 7, t: '합불상태', k: 'list' },
+    { i: 8, t: '내배카', k: 'list' }, { i: 9, t: '소속상태', k: 'list' }, { i: 11, t: '유입 구분', k: 'list', c: true },
+    { i: 12, t: '지원시작 캠페인', k: 'utm', l: true }, { i: 13, t: '지원시작 그룹', k: 'utm', l: true }, { i: 14, t: '지원시작 소재', k: 'utm', l: true },
+    { i: 15, t: '첫유입 캠페인', k: 'utm', l: true }, { i: 16, t: '첫유입 그룹', k: 'utm', l: true }, { i: 17, t: '첫유입 소재', k: 'utm', l: true },
+    { i: 10, t: '취소 사유', k: 'list', l: true }
+  ];
+  var RTF = {}, RTS = null, RTP = null, RT_MAX = 1000; // 열별 필터, 정렬, 열린 필터 창의 열
+  var rtCol = function (i) { return RT_COLS.filter(function (c) { return c.i === i; })[0]; };
+  var rtVal = function (r, i) { return r[i] === null || r[i] === undefined ? '' : String(r[i]); };
+  var rtName = function (i, v) { return v === '' ? '(값 없음)' : i === 0 ? lbl(v) : v; };
+  var rtOn = function (f) { return !!f && !!((f.v && f.v.length) || (f.q || '').trim() || f.lo || f.hi || f.e); };
+  // 띄어쓰기는 모두 포함, 쉼표는 하나라도 포함, 앞에 -를 붙이면 제외
+  var rtMatch = function (text, q) {
+    var s = text.toLowerCase();
+    return q.trim().toLowerCase().replace(/\s*,\s*/g, ',').split(/\s+/).every(function (w) {
+      var not = w.charAt(0) === '-' && w.length > 1, any = (not ? w.slice(1) : w).split(',').filter(Boolean);
+      if (!any.length || w === '-') return true;
+      return any.some(function (x) { return s.indexOf(x) >= 0; }) !== not;
+    });
+  };
+  var rtPassCol = function (r, c, f) {
+    var v = rtVal(r, c.i);
+    if (f.e === 'has' && v === '') return false;
+    if (f.e === 'none') return v === '';
+    if (c.k === 'date') return !(f.lo || f.hi) || (v !== '' && (!f.lo || v >= f.lo) && (!f.hi || v <= f.hi));
+    if (c.k === 'num') { var n = parseFloat(v); return !(f.lo || f.hi) || (!isNaN(n) && (!f.lo || n >= Number(f.lo)) && (!f.hi || n <= Number(f.hi))); }
+    if (c.k === 'text') { var ids = (f.q || '').toLowerCase().split(/[\s,]+/).filter(Boolean); return !ids.length || ids.some(function (x) { return v.toLowerCase().indexOf(x) >= 0; }); }
+    if (f.v && f.v.length) return f.v.indexOf(v) >= 0;
+    return !(f.q || '').trim() || rtMatch(v, f.q);
+  };
+  var rtAll = function () { var R = cardR('app'); return (D.applicantRoutes || []).filter(function (r) { return sel.has(r[0]) && r[1] && inR(r[1], R); }); };
+  // skip: 이 열의 필터만 빼고 거른다 (필터 창의 건수는 다른 열 필터가 적용된 기준)
+  var rtRows = function (all, skip) {
+    var q = rtQ.trim().toLowerCase(), act = RT_COLS.filter(function (c) { return c.i !== skip && rtOn(RTF[c.i]); });
+    return all.filter(function (r) {
+      return (!q || (r.join(' ') + ' ' + lbl(r[0])).toLowerCase().indexOf(q) >= 0) && act.every(function (c) { return rtPassCol(r, c, RTF[c.i]); });
+    });
+  };
+  var rtSorted = function (rows) {
+    if (!RTS) return rows;
+    var c = rtCol(RTS.i), num = c.k === 'num' || c.i === 3;
+    return rows.slice().sort(function (a, b) {
+      var x = rtVal(a, c.i), y = rtVal(b, c.i);
+      if (x === '' || y === '') return x === y ? 0 : x === '' ? 1 : -1; // 값 없음은 항상 아래
+      var d = num ? (parseFloat(x) || 0) - (parseFloat(y) || 0) : (c.i === 0 ? lbl(x) : x).localeCompare(c.i === 0 ? lbl(y) : y, 'ko');
+      return RTS.dir === 'asc' ? d : -d;
+    });
+  };
+  var rtDesc = function (c, f) {
+    if (f.e) return f.e === 'has' ? '값 있음' : '값 없음';
+    if (c.k === 'date' || c.k === 'num') return (f.lo || '') + ' ~ ' + (f.hi || '');
+    if (f.v && f.v.length) return rtName(c.i, f.v[0]) + (f.v.length > 1 ? ' 외 ' + (f.v.length - 1) + '개' : '');
+    return '"' + (f.q || '').trim() + '"';
+  };
+  var RT_ICON = '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M1 2h10L7.2 6.4v3.9L4.8 9V6.4z" fill="currentColor"/></svg>';
+  function rtBody() {
+    var all = rtAll(), f = rtSorted(rtRows(all)), done = f.filter(function (r) { return r[2]; }).length;
+    var TY = ['과정 광고', 'CRM·브랜드 등', '광고 외 유입', '확인 불가', '매칭 안 됨'], nT = {}, tv = (RTF[11] && RTF[11].v) || [];
+    var tyRows = rtRows(all, 11); tyRows.forEach(function (r) { nT[r[11]] = (nT[r[11]] || 0) + 1; });
+    var tyBtn = function (x, n, on) { return '<button type="button" class="btn' + (on ? ' primary' : ' ghost') + '" data-act="rtType" data-c="' + x + '" aria-pressed="' + on + '">' + x + ' ' + won(n) + '</button>'; };
+    var types = tyBtn('전체', tyRows.length, !tv.length) + TY.filter(function (x) { return nT[x] || tv.indexOf(x) >= 0; }).map(function (x) { return tyBtn(x, nT[x] || 0, tv.indexOf(x) >= 0); }).join('');
+    var chips = RT_COLS.filter(function (c) { return rtOn(RTF[c.i]); }).map(function (c) { return '<button type="button" class="rtchip" data-act="rtfClear" data-c="' + c.i + '" title="이 필터 해제"><b>' + c.t + '</b> <span>' + esc(rtDesc(c, RTF[c.i])) + '</span> ×</button>'; }).join('');
+    var head = RT_COLS.map(function (c) {
+      var on = rtOn(RTF[c.i]);
+      return '<th class="' + (c.l ? 'l' : '') + (c.c ? ' comp' : '') + '"' + (RTS && RTS.i === c.i ? ' data-dir="' + RTS.dir + '"' : '') + '>' + c.t + '<button type="button" class="rtfb' + (on ? ' on' : '') + '" data-act="rtfOpen" data-c="' + c.i + '" aria-haspopup="dialog" aria-label="' + c.t + ' 필터' + (on ? ' (적용 중)' : '') + '" title="' + c.t + ' 필터">' + RT_ICON + '</button></th>';
     }).join('');
-    return '<section class="card" id="routes"><div class="card-h"><h2>지원자별 유입 경로</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + ' · 지원시작일 기준 · ' + won(f.length) + '건</span><input class="search" id="rtq" placeholder="user_id·캠페인·소재 검색" value="' + esc(rtQ) + '"></div></div>' +
-      '<div class="row" style="margin-bottom:10px">' + TY.filter(function (x) { return x === '전체' || nT[x]; }).map(function (x) { return '<button type="button" class="btn' + (RT_TYPE === x ? ' primary' : ' ghost') + '" data-act="rtType" data-c="' + x + '">' + x + ' ' + won(nT[x] || 0) + '</button>'; }).join('') + '</div>' +
-      (f.length ? '<div class="tbl rt" style="max-height:620px"><table><thead><tr><th class="l">과정</th><th>지원시작일</th><th>지원완료일</th><th>user_id</th><th>나이</th><th>성별</th><th>지원상태</th><th>합불상태</th><th>내배카</th><th>소속상태</th><th class="comp">유입 구분</th><th class="l">지원시작 캠페인</th><th class="l">지원시작 그룹</th><th class="l">지원시작 소재</th><th class="l">첫유입 캠페인</th><th class="l">첫유입 그룹</th><th class="l">첫유입 소재</th><th class="l">취소 사유</th></tr></thead><tbody>' + tr + '</tbody></table></div>' : '<div class="empty">조건에 맞는 지원자가 없습니다.</div>') +
-      '<div class="notice">' + (f.length > MAX ? '최근 ' + won(MAX) + '건만 표시합니다. 검색이나 기간으로 좁혀 보세요. ' : '') + '지원시작 캠페인은 해당 과정의 지원페이지를 처음 조회한 세션 기준, 첫유입은 그 user_id의 최초 획득 캠페인 중 kdt 캠페인만 표시합니다(기존 구글 시트와 같은 정의). user_id와 과정을 묶어 1건으로 봅니다. 테스트 지원은 제외합니다.</div></section>';
+    var tr = f.slice(0, RT_MAX).map(function (r) {
+      return '<tr>' + RT_COLS.map(function (c) {
+        var v = rtVal(r, c.i), s = v === '' ? '<span class="muted">-</span>' : esc(c.i === 0 ? lbl(v) : v);
+        return '<td' + (c.l ? ' class="l" title="' + esc(c.i === 0 ? lbl(v) : v) + '"' : c.c ? ' class="comp"' : '') + '>' + s + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    return '<div class="row" style="margin-bottom:10px">' + types + '</div>' +
+      (chips ? '<div class="rtchips">' + chips + '<button type="button" class="rtreset" data-act="rtfReset">필터 모두 해제</button></div>' : '') +
+      '<div class="csv-row rtbar' + (RTS ? ' has-sort' : '') + '"><span class="hint" role="status">' + (f.length === all.length ? '전체 ' + won(all.length) + '건' : '전체 ' + won(all.length) + '건 중 <b>' + won(f.length) + '건</b>') + ' · 이 중 지원완료 ' + won(done) + '건' + (f.length ? ' (' + pt(done / f.length * 100) + ')' : '') + '</span>' +
+      '<button type="button" class="unsort-btn">정렬 해제</button><button type="button" class="csv-btn">CSV 받기</button></div>' +
+      '<div class="tbl rt" style="max-height:620px"><table><thead><tr>' + head + '</tr></thead><tbody>' + (tr || '<tr><td class="l rtnone" colspan="' + RT_COLS.length + '"><span>조건에 맞는 지원자가 없습니다.</span></td></tr>') + '</tbody></table></div>' +
+      (f.length > RT_MAX ? '<div class="notice">화면에는 ' + won(RT_MAX) + '건까지만 표시합니다. CSV에는 ' + won(f.length) + '건이 모두 들어갑니다.</div>' : '');
+  }
+  function rtRefresh() {
+    var b = document.getElementById('rtBody'); if (!b) return;
+    var w = b.querySelector('.tbl'), x = w ? w.scrollLeft : 0;
+    b.style.minHeight = RTP !== null ? b.offsetHeight + 'px' : ''; // 창이 열려 있는 동안 결과가 줄어도 화면이 튀지 않게
+    b.innerHTML = rtBody();
+    w = b.querySelector('.tbl'); if (w) w.scrollLeft = x;
+    var o = RTP !== null && b.querySelector('.rtfb[data-c="' + RTP + '"]'); if (o) rtPlace(o);
+  }
+  function rtCsv() {
+    var q = function (s) { s = String(s); return '"' + (/^[=+@]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'; };
+    return [RT_COLS.map(function (c) { return q(c.t); }).join(',')].concat(rtSorted(rtRows(rtAll())).map(function (r) {
+      return RT_COLS.map(function (c) { var v = rtVal(r, c.i); return q(v === '' ? '-' : c.i === 0 ? lbl(v) : v); }).join(',');
+    }));
+  }
+  // 필터 창: 값 목록은 다른 열 필터가 적용된 건수와 함께 보여준다
+  function rtList() {
+    var c = rtCol(RTP), f = RTF[RTP] || {}, m = {}, q = c.k === 'utm' ? (f.q || '').trim() : '', picked = f.v || [];
+    rtRows(rtAll(), RTP).forEach(function (r) { var v = rtVal(r, RTP); m[v] = (m[v] || 0) + 1; });
+    picked.forEach(function (v) { if (!(v in m)) m[v] = 0; });
+    var vals = Object.keys(m).filter(function (v) { return !q || rtMatch(v, q) || picked.indexOf(v) >= 0; }).sort(function (a, b) { return (m[b] - m[a]) || rtName(RTP, a).localeCompare(rtName(RTP, b), 'ko'); });
+    RT_VALS = vals;
+    var n = vals.reduce(function (s, v) { return s + m[v]; }, 0);
+    var note = picked.length ? picked.length + '개 값 선택됨' : q ? '검색에 맞는 값 ' + won(vals.length) + '개 · ' + won(n) + '건 표시 중' : '값 ' + won(vals.length) + '개';
+    return '<div class="rtnote"><span>' + note + '</span>' + (picked.length ? '<button type="button" data-rt="none">선택 해제</button>' : q && vals.length ? '<button type="button" data-rt="all">모두 선택</button>' : '') + '</div>' +
+      '<div class="rtvals">' + (vals.map(function (v, j) {
+        var on = picked.indexOf(v) >= 0;
+        return '<label class="rtv" title="' + esc(rtName(RTP, v)) + '"><input type="checkbox" data-rtv="' + j + '"' + (on ? ' checked' : '') + '><span>' + esc(rtName(RTP, v)) + '</span><em>' + won(m[v]) + '</em></label>';
+      }).join('') || '<div class="empty">맞는 값이 없습니다.</div>') + '</div>';
+  }
+  var RT_VALS = [];
+  function rtOpen(i, btn) {
+    var c = rtCol(i), f = RTF[i] || {}; RTP = i;
+    var p = document.getElementById('rtpop');
+    if (!p) { p = document.createElement('div'); p.id = 'rtpop'; p.className = 'rtpop'; p.setAttribute('role', 'dialog'); document.body.appendChild(p); }
+    p.setAttribute('aria-label', c.t + ' 필터');
+    var inp = function (k, type, label) { return '<input type="' + type + '" class="search" data-rtk="' + k + '" aria-label="' + c.t + ' ' + label + '" placeholder="' + label + '" value="' + esc(f[k] || '') + '"' + (type === 'number' ? ' min="0" inputmode="numeric"' : '') + '>'; };
+    var h = '<div class="rtph"><b>' + c.t + '</b><span><button type="button" data-rt="clear">필터 해제</button><button type="button" data-rt="close" aria-label="닫기">×</button></span></div>';
+    if (c.k === 'utm') h += inp('q', 'text', '검색 (예: meta 2612 -re)') + '<div class="rttip">띄어쓰기: 모두 포함 · 쉼표: 하나라도 포함 · 앞에 -: 제외</div>';
+    if (c.k === 'text') h += inp('q', 'text', '번호 검색') + '<div class="rttip">여러 개는 쉼표나 띄어쓰기로 구분</div>';
+    if (c.k === 'date') h += '<div class="rtrange">' + inp('lo', 'date', '시작') + '<span>~</span>' + inp('hi', 'date', '끝') + '</div>';
+    if (c.k === 'num') h += '<div class="rtrange">' + inp('lo', 'number', '최소') + '<span>~</span>' + inp('hi', 'number', '최대') + '</div>';
+    if (c.i === 2) h += '<div class="rtseg">' + [['', '전체'], ['has', '완료함'], ['none', '완료 안 함']].map(function (x) { return '<button type="button" data-rte="' + x[0] + '" aria-pressed="' + ((f.e || '') === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    p.innerHTML = h + (c.k === 'list' || c.k === 'utm' ? '<div id="rtlist">' + rtList() + '</div>' : '');
+    p.style.display = 'block';
+    rtPlace(btn);
+    var first = p.querySelector('input'); if (first) first.focus({ preventScroll: true });
+  }
+  function rtPlace(btn) {
+    var p = document.getElementById('rtpop'), r = btn.getBoundingClientRect();
+    p.style.top = (r.bottom + window.scrollY + 6) + 'px';
+    p.style.left = (window.scrollX + Math.max(8, Math.min(r.left - 12, document.documentElement.clientWidth - p.offsetWidth - 8))) + 'px';
+  }
+  function rtClose(back) {
+    if (RTP === null) return;
+    var i = RTP; RTP = null;
+    var p = document.getElementById('rtpop'); if (p) p.style.display = 'none';
+    var b = document.getElementById('rtBody'); if (b) b.style.minHeight = '';
+    if (back) { var t = document.querySelector('#rtBody .rtfb[data-c="' + i + '"]'); if (t) t.focus({ preventScroll: true }); }
+  }
+  // 필터 값 변경 → 표와 값 목록만 다시 그린다 (입력창은 그대로 둬서 한글 입력이 끊기지 않음)
+  var RTT = 0;
+  function rtSoon(fn) { clearTimeout(RTT); RTT = setTimeout(fn, 150); } // 타이핑이 잠깐 멈추면 그린다
+  function rtSet(patch, typing) {
+    var f = Object.assign({}, RTF[RTP] || {}, patch);
+    if (rtOn(f)) RTF[RTP] = f; else delete RTF[RTP];
+    var draw = function () { rtRefresh(); var l = document.getElementById('rtlist'); if (l && RTP !== null) l.innerHTML = rtList(); };
+    if (typing) rtSoon(draw); else { clearTimeout(RTT); draw(); }
+  }
+  document.addEventListener('click', function (e) {
+    if (RTP === null || !e.target.closest || !e.target.closest('#rtpop')) return;
+    var b = e.target.closest('button'); if (!b) return;
+    var a = b.getAttribute('data-rt');
+    if (a === 'close') rtClose(true);
+    else if (a === 'clear') { var i = RTP; delete RTF[i]; rtRefresh(); rtOpen(i, document.querySelector('#rtBody .rtfb[data-c="' + i + '"]')); }
+    else if (a === 'none') rtSet({ v: [] });
+    else if (a === 'all') rtSet({ v: RT_VALS.slice() });
+    else if (b.hasAttribute('data-rte')) {
+      rtSet({ e: b.getAttribute('data-rte'), lo: '', hi: '' });
+      document.querySelectorAll('#rtpop [data-rte]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      document.querySelectorAll('#rtpop [data-rtk]').forEach(function (x) { x.value = ''; });
+    }
+  });
+  document.addEventListener('input', function (e) {
+    if (RTP === null || !e.target.closest || !e.target.closest('#rtpop')) return;
+    var k = e.target.getAttribute('data-rtk'), j = e.target.getAttribute('data-rtv'), p = {};
+    if (k) {
+      p[k] = e.target.value;
+      if (k !== 'q') { p.e = ''; document.querySelectorAll('#rtpop [data-rte]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.getAttribute('data-rte') === '')); }); }
+      rtSet(p, true);
+    } else if (j !== null) {
+      var v = RT_VALS[Number(j)], cur = ((RTF[RTP] || {}).v || []).filter(function (x) { return x !== v; });
+      rtSet({ v: e.target.checked ? cur.concat([v]) : cur });
+      var again = document.querySelector('#rtpop [data-rtv="' + j + '"]'); if (again) again.focus({ preventScroll: true });
+    }
+  });
+  // 바깥을 누르면 닫는다. mousedown에서 닫으면 높이가 바뀌어 그 클릭이 사라지므로 click의 캡처 단계에서 처리한다
+  document.addEventListener('click', function (e) { if (RTP !== null && e.target.closest && !e.target.closest('#rtpop') && !e.target.closest('[data-act="rtfOpen"]')) rtClose(); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && RTP !== null) rtClose(true); });
+  function routeCard(R) {
+    return '<section class="card" id="routes"><div class="card-h"><h2>지원자별 유입 경로</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + ' · 지원시작일 기준</span><input class="search" id="rtq" aria-label="전체 열 검색" placeholder="전체 열에서 검색" value="' + esc(rtQ) + '"></div></div>' +
+      '<div id="rtBody">' + rtBody() + '</div>' +
+      '<div class="notice">열 이름을 누르면 정렬, 옆의 깔때기를 누르면 그 열만 필터링합니다. 지원시작 캠페인은 해당 과정의 지원페이지를 처음 조회한 세션 기준, 첫유입은 그 user_id의 최초 획득 캠페인 중 kdt 캠페인만 표시합니다(기존 구글 시트와 같은 정의). user_id와 과정을 묶어 1건으로 봅니다. 테스트 지원은 제외합니다.</div></section>';
   }
 
   function renderCompare() {
@@ -1264,6 +1450,7 @@ var DELTA_ON = false;
 
   function render() {
     if (!D) return;
+    rtClose();
     var r = route(), act = document.activeElement && document.activeElement.id, pos = null;
     try { pos = act ? document.activeElement.selectionStart : null; } catch (e) { pos = null; }
     $('#nav').innerHTML = ROUTES.map(function (x) { return '<a href="#/' + x[0] + '" data-route="' + x[0] + '" class="' + (x[0] === 'compare' ? 'cmpbtn ' : '') + (x[0] === r ? 'on' : '') + '">' + x[1] + '</a>'; }).join('');
@@ -1296,7 +1483,10 @@ var DELTA_ON = false;
       var a = t.getAttribute('data-act');
       if (a === 'chgOpen') { CHG.open = !CHG.open; render(); return; }
       if (a === 'chgCoh') { var cg = t.getAttribute('data-c'); CHG.coh[cg] = !CHG.coh[cg]; render(); return; }
-      if (a === 'rtType') { RT_TYPE = t.getAttribute('data-c'); var yr = window.scrollY; render(); window.scrollTo(0, yr); return; }
+      if (a === 'rtType') { var ty = t.getAttribute('data-c'); if (ty === '전체') delete RTF[11]; else RTF[11] = { v: [ty] }; rtRefresh(); return; }
+      if (a === 'rtfOpen') { var fi = Number(t.getAttribute('data-c')); if (RTP === fi) rtClose(true); else { rtClose(); rtOpen(fi, t); } return; }
+      if (a === 'rtfClear') { delete RTF[Number(t.getAttribute('data-c'))]; rtRefresh(); return; }
+      if (a === 'rtfReset') { RTF = {}; rtRefresh(); return; }
       if (a === 'chgOnly') { CHG.prev = Array.from(sel); setSel([t.getAttribute('data-c')]); return; }
       if (a === 'chgPrev') { if (CHG.prev) { var pv = CHG.prev; CHG.prev = Array.from(sel); setSel(pv); } return; }
       if (a === 'mcPick') { var pc = t.getAttribute('data-c'); MC_PICK = MC_PICK === pc ? null : pc; render(); return; }
@@ -1320,6 +1510,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     }
     var unsortBtn = e.target.closest && e.target.closest('.unsort-btn');
     if (unsortBtn) {
+      if (unsortBtn.closest('#routes')) { RTS = null; rtRefresh(); return; }
       var rowU = unsortBtn.closest('.csv-row'), wU = rowU && rowU.nextElementSibling, tU = wU && wU.querySelector('table');
       if (tU && tU.tBodies[0] && tU.tBodies[0]._orig) {
         tU.tBodies[0]._orig.forEach(function (r) { tU.tBodies[0].appendChild(r); });
@@ -1331,6 +1522,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     }
     var th = e.target.closest && e.target.closest('#app .tbl th');
     if (th) {
+      if (th.closest('#routes')) { var ci2 = RT_COLS[Array.prototype.indexOf.call(th.parentNode.children, th)].i; RTS = { i: ci2, dir: RTS && RTS.i === ci2 && RTS.dir === 'asc' ? 'desc' : 'asc' }; rtRefresh(); return; }
       var table = th.closest('table'), idx = Array.prototype.indexOf.call(th.parentNode.children, th);
       var asc = th.getAttribute('data-dir') !== 'asc';
       var tb = table.tBodies[0]; if (!tb) return;
@@ -1353,7 +1545,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     if (btn) {
       var w = btn.closest('.csv-row').nextElementSibling, tt = w && w.querySelector('table');
       if (!tt) return;
-      var lines = Array.prototype.map.call(tt.querySelectorAll('tr'), function (tr) {
+      var lines = tt.closest('#routes') ? rtCsv() : Array.prototype.map.call(tt.querySelectorAll('tr'), function (tr) {
         return Array.prototype.map.call(tr.children, function (c) { return '"' + c.textContent.trim().replace(/"/g, '""') + '"'; }).join(',');
       });
       var label = ((document.querySelector('nav a.on') || {}).textContent || 'dashboard').trim();
@@ -1367,7 +1559,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     if (e.target.id === 'q') { qVal = e.target.value; render(); }
     if (e.target.id === 'chgq') { CHG.q = e.target.value; render(); }
     else if (e.target.id === 'mcq') { mcQ = e.target.value; render(); }
-    else if (e.target.id === 'rtq') { rtQ = e.target.value; render(); }
+    else if (e.target.id === 'rtq') { rtQ = e.target.value; rtSoon(rtRefresh); }
     else if (e.target.id === 'mtq') { mtQ = e.target.value; render(); }
   });
 
