@@ -477,7 +477,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   var monthFirst = function (s) { return s.slice(0, 8) + '01'; };
   var rowsCD = function (R) { return D.classDaily.filter(function (r) { return sel.has(r.class) && inR(r.date, R); }); };
   var rowsMD = function (R) { return D.mediaDaily.filter(function (r) { return sel.has(r.class) && inR(r.date, R); }); };
-  var appR = function (R) { return D.applicant.filter(function (r) { return sel.has(r.class) && !r.is_test && (r.start_date ? inR(r.start_date, R) : R.full); }); };
+  var appR = function (R) { return D.applicant.filter(function (r) { return sel.has(r.class) && !r.is_test && r.start_date && inR(r.start_date, R); }); };
   var agg = function (rows) { var a = { cost: 0, imp: 0, clk: 0, st: 0, cp: 0, cn: 0 }; rows.forEach(function (r) { a.cost += r.cost; a.imp += r.impressions; a.clk += r.clicks; a.st += r.apply_start; a.cp += r.apply_complete; a.cn += r.apply_cancelled; }); return a; };
   var dailyAgg = function (rows) { var m = {}; rows.forEach(function (r) { var o = m[r.date] || (m[r.date] = { date: r.date, cost: 0, imp: 0, clk: 0, st: 0, cp: 0, cn: 0 }); o.imp += r.impressions || 0; o.clk += r.clicks || 0; o.cost += r.cost; o.st += r.apply_start; o.cp += r.apply_complete; o.cn += r.apply_cancelled; }); return Object.keys(m).sort().map(function (k) { return m[k]; }); };
   var perClass = function (R) {
@@ -494,6 +494,8 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
     }).join('') + '</div>';
   };
   var mShort = function (v) { return won(v) + '원'; };
+  // 오늘이 포함된 기간이면 아직 집계 중이라는 안내를 붙인다
+  var todayNote = function (list) { return list.some(function (r) { return (r.date || r) === today; }) && ['오늘 (' + md(today) + ')', '집계 중이라 값이 계속 바뀜']; };
   var noSel = function () { return '<div class="card"><div class="empty">선택한 과정이 없습니다. <a href="#/home">홈</a>에서 과정을 선택하세요.</div></div>'; };
   var dlt = function (cur, base) {
     if (base === null || base === undefined || !base) return '';
@@ -675,10 +677,16 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
 
 var DELTA_ON = false;
   function weekCardHtml(R) {
-    var ym = R.from.slice(0, 7), y = +ym.slice(0, 4), m = +ym.slice(5, 7);
-    var last = new Date(y, m, 0).getDate();
-    var ymd = function (d) { return ym + '-' + String(d).padStart(2, '0'); };
-    var W = [[1, 7], [8, 14], [15, 21], [22, last]].map(function (w, i) { return { n: i + 1, from: ymd(w[0]), to: ymd(w[1]) }; });
+    // 선택 기간에 걸친 달마다 1~7, 8~14, 15~21, 22일~말일로 나누고, 기간 밖 날짜는 뺀다
+    var W = [], multi = R.from.slice(0, 7) !== R.to.slice(0, 7);
+    for (var m0 = monthFirst(R.from); m0 <= R.to; m0 = addMonths(m0, 1)) {
+      var end0 = addD(addMonths(m0, 1), -1);
+      [1, 8, 15, 22].forEach(function (d, i) {
+        var f = m0.slice(0, 8) + String(d).padStart(2, '0'), t = i === 3 ? end0 : m0.slice(0, 8) + String(d + 6).padStart(2, '0');
+        if (t < R.from || f > R.to) return;
+        W.push({ n: (multi ? (R.from.slice(0, 4) !== R.to.slice(0, 4) ? m0.slice(2, 4) + '년 ' : '') + Number(m0.slice(5, 7)) + '월 ' : '') + (i + 1) + '주차', from: f < R.from ? R.from : f, to: t > R.to ? R.to : t });
+      });
+    }
     var cls = allClasses().filter(function (c) { return sel.has(c); });
     var groups = cls.map(function (c) { return { name: lbl(c), filt: function (r) { return r.class === c; } }; });
     if (cls.length > 1) groups.push({ name: '합계', total: true, filt: function () { return true; } });
@@ -688,7 +696,7 @@ var DELTA_ON = false;
     groups.forEach(function (g, gi) {
       var prev = null;
       W.forEach(function (w, wi) {
-        var rows = D.classDaily.filter(function (r) { return sel.has(r.class) && g.filt(r) && r.date >= w.from && r.date <= w.to && r.date < today; });
+        var rows = D.classDaily.filter(function (r) { return sel.has(r.class) && g.filt(r) && r.date >= w.from && r.date <= w.to; });
         var has = rows.length > 0, a = agg(rows);
         var cur = { has: has, cost: a.cost, st: a.st, cp: a.cp, cpa: a.st ? a.cost / a.st : null, cac: a.cp ? a.cost / a.cp : null, rate: a.st ? a.cp / a.st * 100 : null };
         var dl = function (key, pp) {
@@ -706,7 +714,7 @@ var DELTA_ON = false;
         var tr = [];
         if (g.total) tr.push('sumrow');
         if (wi === 0 && gi > 0) tr.push('grp');
-        body += '<tr' + (tr.length ? ' class="' + tr.join(' ') + '"' : '') + '><td class="l name">' + esc(g.name) + '</td><td class="l">' + w.n + '주차</td><td class="l muted">' + md(w.from) + ' ~ ' + md(w.to) + '</td>' +
+        body += '<tr' + (tr.length ? ' class="' + tr.join(' ') + '"' : '') + '><td class="l name">' + esc(g.name) + '</td><td class="l">' + w.n + '</td><td class="l muted">' + md(w.from) + ' ~ ' + md(w.to) + '</td>' +
           cell(has, '₩' + won(cur.cost), 'cost') + cell(has, won(cur.st), 'st') + cell(has, won(cur.cp), 'cp') +
           cell(cur.cpa !== null, cur.cpa !== null ? '₩' + won(Math.round(cur.cpa)) : '', 'cpa', false, 'comp') +
           cell(cur.cac !== null, cur.cac !== null ? '₩' + won(Math.round(cur.cac)) : '', 'cac', false, 'comp') +
@@ -714,10 +722,10 @@ var DELTA_ON = false;
         prev = cur;
       });
     });
-    return '<section class="card"><div class="card-h"><h2>주차별 성과</h2><span class="hint">' + y + '년 ' + m + '월</span></div>' +
+    return '<section class="card"><div class="card-h"><h2>주차별 성과</h2><span class="hint">' + esc(R.text) + '</span></div>' +
       '<div class="share-bar"><button type="button" class="tog' + (DELTA_ON ? ' on' : '') + '" data-delta-tog>' + (DELTA_ON ? '증감 숨기기' : '증감 보기') + '</button></div>' +
-      '<div class="tbl wk-tbl' + (DELTA_ON ? ' show-delta' : '') + '" id="wkTbl"><table><thead><tr><th class="l">과정</th><th class="l">주차</th><th class="l">기간</th><th>비용</th><th>지원시작</th><th>지원완료</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원완료율</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-      notes([['비용', 'VAT 포함'], ['집계', '전일까지'], ['증감', '직전 주차 대비 (지원완료율은 %p)']]) + '</section>';
+      '<div class="tbl wk-tbl' + (DELTA_ON ? ' show-delta' : '') + '" id="wkTbl" style="max-height:620px"><table><thead><tr><th class="l">과정</th><th class="l">주차</th><th class="l">기간</th><th>비용</th><th>지원시작</th><th>지원완료</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원완료율</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+      notes([['비용', 'VAT 포함'], ['주차', '매달 1~7일, 8~14일, 15~21일, 22일~말일 중 선택 기간에 든 날짜만 집계'], ['증감', '직전 주차 대비 (지원완료율은 %p)'], R.from <= today && R.to >= today && todayNote([today])]) + '</section>';
   }
     function renderSummary() {
     if (!sel.size) return noSel();
@@ -804,18 +812,18 @@ var DELTA_ON = false;
         '<td>' + cell(d.cumC) + '</td><td>' + cell(d.avgC) + '</td><td class="comp">' + cell(fC) + '</td><td>' + (d.tC ? won(d.tC) : '-') + '</td><td class="comp">' + ach(aC) + '</td></tr>';
     };
     var fcTotD = { cumS: fcTot.cumS, cumC: fcTot.cumC, avgS: fcTot.avgS, avgC: fcTot.avgC, tS: fcTot.tS, tC: fcTot.tC, fS: null, fC: null };
-    var fcHtml = '<section class="card"><div class="card-h"><h2>예상 지원 성과</h2></div>' +
+    var fcHtml = '<section class="card"><div class="card-h"><h2>예상 지원 성과</h2><span class="hint">선택 기간과 무관, 모집 전체 기준</span></div>' +
       '<div class="tbl"><table><thead><tr><th class="l">과정</th><th>모집 종료</th><th>남은 기간</th><th>지원시작 현재</th><th>최근 7일 평균</th><th class="comp">예상 최종 지원시작</th><th>목표 지원시작</th><th class="comp">예상 달성률</th>' +
       '<th>지원완료 현재</th><th>최근 7일 평균</th><th class="comp">예상 최종 지원완료</th><th>목표 지원완료</th><th class="comp">예상 달성률</th></tr></thead><tbody>' +
       fcData.map(function (d) { return fcRow(esc(lbl(d.c)), d, false); }).join('') +
-      fcRow('합계', fcTotD, true) + '</tbody></table></div>' + notes([['기준', '어드민, 전일까지'], ['예상 최종', '현재 값 + 최근 7일 평균 × 남은 모집일'], ['모집 종료 과정', '현재 값을 그대로 표시'], ['모집 예정 과정', '예상 값 없음']]) + '</section>';
+      fcRow('합계', fcTotD, true) + '</tbody></table></div>' + notes([['기준', '어드민, 첫 지원부터 어제까지 누적'], ['예상 최종', '현재 값 + 최근 7일 평균 × 남은 모집일'], ['모집 종료 과정', '현재 값을 그대로 표시'], ['모집 예정 과정', '예상 값 없음']]) + '</section>';
 
     return pageHead('현황', '선택한 과정 ' + sel.size + '개 합계' + (C && !C.none ? ' (비교: ' + esc(C.text) + ')' : '')) +
       '<section class="card">' + cardHead('sum', '핵심 지표', R) + '<div class="kpis">' + kpis.join('') + '</div></section>' +
-      '<section class="card"><div class="card-h"><h2>과정 별 현황</h2><span class="hint">' + esc(R.text) + '</span></div>' + vtable(pcs, C && !C.none ? perClass(C) : null) + notes([['목표', '과정 목표 시트 기준'], ['HRD넷', '수강 확정 인원 (검토 대기 제외, 기간 선택과 무관한 현재 값)']]) +
+      '<section class="card"><div class="card-h"><h2>과정 별 현황</h2><span class="hint">' + esc(R.text) + '</span></div>' + vtable(pcs, C && !C.none ? perClass(C) : null) + notes([['목표', '과정 목표 시트 기준'], ['진척률', '오늘 날짜 기준'], ['예산 소진률', '선택 기간 비용 ÷ 총 예산'], ['HRD넷', '수강 확정 인원 (검토 대기 제외, 기간 선택과 무관한 현재 값)']]) +
       '<details class="defs"><summary>시그널 기준 보기</summary>' + notes([['판단', '지원시작, 지원완료, HRD넷 등록별로 현재 단가가 목표 단가보다 얼마나 높은지'], ['<span class="sig-ok">양호</span>', '20% 이하 (목표보다 낮은 경우 포함)'], ['<span class="sig-mid">중간</span>', '20% 초과, 50% 이하'], ['<span class="sig-bad">위험</span>', '50% 초과'], ['목표 단가', '총 예산 ÷ 목표 인원'], ['현재 단가', '선택 기간 비용 ÷ 실제 인원'], ['- 표시', '실제 인원이 0명이거나 목표, 예산이 없는 과정'], ['HRD넷', '인원은 누적, 비용은 선택 기간만 반영되어 전체 기간에서 확인 권장']]) + '</details></section>' +
       '<div class="grid-2"><section class="card"><div class="card-h"><h2>일자별 비용</h2></div>' + barChart(dd.map(function (r) { return { l: md(r.date), v: r.cost, part: r.date > today }; }), mShort) + notes([['비용', 'VAT 포함'], dd.some(function (r) { return r.date > today; }) && ['옅은 막대', '오늘 이후 날짜에 예약된 비용']]) + '</section>' +
-      trendCard(dd.filter(function (r) { return r.date < today; })) + '</div>' +
+      trendCard(dd.filter(function (r) { return r.date <= today; })) + '</div>' +
       weekCardHtml(R) + '<section class="card"><div class="card-h"><h2>과정 심화 (일자별)</h2><span class="hint">과정명을 누르면 펼쳐집니다</span></div>' + det + notes([['비용', 'VAT 포함'], ['지원완료율', '그날 지원완료 ÷ 그날 지원시작 (100% 초과 가능)']]) + '</section>' + fcHtml;
   }
 
@@ -824,6 +832,7 @@ var DELTA_ON = false;
     X.ga4Funnel = (X.ga4Funnel || []).map(function (r) { return { date: r[0], cls: r[1], kind: r[2], ev: r[3], events: r[4], users: r[5] }; });
     X.ga4FirstApply = (X.ga4FirstApply || []).map(function (r) { return { date: r[0], campaign: r[1], n: r[2] }; });
     X.essayFlag = (X.essayFlag || []).map(function (r) { return { cls: r[0], date: r[1], test: !!r[2], filled: !!r[3], naeka: r[4], n: r[5] }; });
+    X.contentDaily = (X.contentDaily || []).map(function (r) { return { date: r[0], i: r[1], cost: r[2], imp: r[3], clk: r[4] }; });
     X.hrd = {}; (X.hrdConfirmed || []).forEach(function (r) { X.hrd[r[0]] = r[1]; });
     X.profile = (X.applicantProfile || []).map(function (r) { return { class: r[0], start_date: r[1], complete_date: r[2], age: r[3], gender: r[4], naeka: r[5], is_test: r[6], is_cancelled: r[7], n: r[8], status1: r[9] || '미응답' }; });
     return X;
@@ -949,7 +958,7 @@ var DELTA_ON = false;
     if (LINE_SEL.cac) series.push({ name: cacL + ' (원, 오른쪽 축)', color: '#8fb8ec', kind: 'bar', axis: 'R', vals: cacV, fmt: won0 });
     var body2 = series.length ? chartSvg(dates, series, { fmtL: String, fmtR: fmtMan, H: hh }) : '<div class="empty">위 버튼에서 표시할 항목을 선택하세요.</div>';
     return '<section class="card"><div class="card-h"><h2>' + (opt.title || '일자별 지원 추이') + '</h2><div class="card-ctl">' + segs + '</div></div>' +
-      body2 + notes([opt.lineN && ['지원 지표', opt.lineN], ['집계', '전일까지']]) + '</section>';
+      body2 + notes([opt.lineN && ['지원 지표', opt.lineN], todayNote(dd)]) + '</section>';
   }
   function stackSvg(dates, groups, opt) {
     opt = opt || {};
@@ -993,7 +1002,7 @@ var DELTA_ON = false;
     if (!sel.size) return noSel();
     var R = cardR('app'), app = appR(R), st = {};
     app.forEach(function (r) { st[r.apply_status || '미정'] = (st[r.apply_status || '미정'] || 0) + r.n; });
-    var dd = dailyAgg(rowsCD(R)).filter(function (r) { return r.date < today; });
+    var dd = dailyAgg(rowsCD(R)).filter(function (r) { return r.date <= today; });
     var dates = dd.map(function (r) { return r.date; });
     var aA = agg(rowsCD(R));
     var P = (D.profile || []).filter(function (r) { return sel.has(r.class) && !r.is_test && r.start_date && inR(r.start_date, R); })
@@ -1059,7 +1068,7 @@ var DELTA_ON = false;
     P.forEach(function (r) { var k = r.d + '|' + r.ad, j = r.s1 + '|' + r.ad; adD[k] = (adD[k] || 0) + r.n; adJ[j] = (adJ[j] || 0) + r.n; });
     var ageTrend = '<section class="card"><div class="card-h"><h2>일자 별 지원자 연령대 트렌드</h2><span class="hint">지원시작 기준</span></div>' +
       (dates.length ? '<div class="widech">' + stackSvg(dates, AGE_D.map(function (a, i) { return { name: a, color: AGE_DC[i], vals: dates.map(function (d) { return adD[d + '|' + a] || 0; }) }; }).filter(function (g) { return g.name !== '미분류' || g.vals.some(Boolean); }), { W: 1230, H: 300 }) + '</div>' : '<div class="empty">이 기간에는 데이터가 없습니다.</div>') +
-      notes([['기준', '지원시작일'], ['인원', '그래프에 마우스를 올리면 연령대별로 표시'], ['집계', '전일까지']]) + '</section>';
+      notes([['기준', '지원시작일'], ['인원', '그래프에 마우스를 올리면 연령대별로 표시'], todayNote(dates)]) + '</section>';
     var adN = AGE_D.map(function (a) { return cntS(P, function (r) { return r.ad === a; }); });
     var jobs = ST1.concat(Object.keys(s1S).filter(function (x) { return ST1.indexOf(x) < 0; }));
     var numD = function (v, base) { return '<td' + (v ? shA(v, base) : '') + '>' + (v ? won(v) : '<span class="muted">-</span>') + '</td>'; };
@@ -1078,9 +1087,9 @@ var DELTA_ON = false;
       trendCard(dd) + '</div>' +
       '<div class="grid-2"><section class="card"><div class="card-h"><h2>지원 CPA, CAC 추이</h2></div>' +
       chartSvg(dates, [{ name: 'CPA (지원시작 기준)', color: '#ffb37a', kind: 'bar', axis: 'R', vals: cpaV, fmt: won0 }, { name: 'CAC (지원완료 기준)', color: '#8fb8ec', kind: 'bar', axis: 'R', vals: cacV, fmt: won0 }], { fmtR: fmtMan, H: 240 }) +
-      notes([['CPA', '하루 비용 ÷ 지원시작'], ['CAC', '하루 비용 ÷ 지원완료 (0건이면 막대 없음)'], ['집계', '전일까지']]) + '</section>' +
+      notes([['CPA', '하루 비용 ÷ 지원시작'], ['CAC', '하루 비용 ÷ 지원완료 (0건이면 막대 없음)'], todayNote(dates)]) + '</section>' +
       '<section class="card"><div class="card-h"><h2>내배카 응답 추이 (YES + NO)</h2></div>' +
-      chartSvg(dates, [{ name: '내배카 YES + NO', color: '#1f6fd1', kind: 'line', axis: 'L', vals: ynV, fmt: cnt }], { fmtL: String, tip: ynTip, H: 240 }) + notes([['기준', '지원시작일'], ['소지율', '그래프에 마우스를 올리면 표시'], ['집계', '전일까지']]) + '</section></div>' +
+      chartSvg(dates, [{ name: '내배카 YES + NO', color: '#1f6fd1', kind: 'line', axis: 'L', vals: ynV, fmt: cnt }], { fmtL: String, tip: ynTip, H: 240 }) + notes([['기준', '지원시작일'], ['소지율', '그래프에 마우스를 올리면 표시'], todayNote(dates)]) + '</section></div>' +
       ageTrend + jobAge +
       '<div class="grid-2 eq"><section class="card"><div class="card-h"><h2>연령대 분포</h2><span class="hint">지원시작 기준</span></div>' + barChart(AGE_B.map(function (k) { return { l: k, v: abS[k] || 0 }; }), function (v) { return won(v) + ' (' + pctOf(v, totBase) + ')'; }, { h: 230, max: 160 }) + '</section>' +
       '<section class="card"><div class="card-h"><h2>나이 TOP 5</h2><span class="hint">지원시작 기준</span></div><div class="funnel">' +
@@ -1406,8 +1415,9 @@ var DELTA_ON = false;
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && RTP !== null) rtClose(true); });
   function routeCard(R) {
     return '<section class="card" id="routes"><div class="card-h"><h2>지원자별 유입 경로</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + '</span><input class="search" id="rtq" aria-label="전체 열 검색" placeholder="전체 열에서 검색" value="' + esc(rtQ) + '"></div></div>' +
+      (R.from < '2026-12-01' ? '<div class="notice" style="margin:0 0 8px">지원자별 유입 경로는 2026/12/01 이후 지원자만 있습니다. 그 전 날짜의 지원자는 이 표에 나오지 않습니다.</div>' : '') +
       '<div id="rtBody">' + rtBody() + '</div>' +
-      '' + notes([['기준', '지원시작일, user_id와 과정 조합당 1건, 테스트 제외'], ['지원시작 유입', '과정 지원페이지를 처음 조회한 세션의 캠페인'], ['첫유입', 'user_id의 최초 획득 캠페인 (kdt, hdc01 캠페인만)'], ['조작', '열 이름은 정렬, 깔때기는 필터, 열 제목 오른쪽 선은 너비 조절 (끌기, 두 번 누르면 내용에 맞춤), 칸을 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>';
+      '' + notes([['기준', '지원시작일, 같은 날 같은 과정에 여러 번 지원하면 1건, 테스트 제외'], ['지원시작 유입', '과정 지원페이지를 처음 조회한 세션의 캠페인'], ['첫유입', 'user_id의 최초 획득 캠페인 (kdt, hdc01 캠페인만)'], ['조작', '열 이름은 정렬, 깔때기는 필터, 열 제목 오른쪽 선은 너비 조절 (끌기, 두 번 누르면 내용에 맞춤), 칸을 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>';
   }
 
   // ---------- 비교 탭: 비교 A와 비교 B의 과정, 기간을 각각 고른다 ----------
@@ -1554,8 +1564,8 @@ var DELTA_ON = false;
     gPer.forEach(function (r) { gt.btn += r.btn; gt.pv += r.pv; gt.cp += r.complete; });
     var dayM = {};
     var dayOf = function (d) { return dayM[d] || (dayM[d] = { date: d, cost: 0, imp: 0, clk: 0, btn: 0, st: 0, cp: 0 }); };
-    rows.forEach(function (r) { if (r.date >= today) return; var o = dayOf(r.date); o.cost += r.cost; o.imp += r.impressions || 0; o.clk += r.clicks || 0; });
-    gPer.forEach(function (r) { if (r.date >= today) return; var o = dayOf(r.date); o.btn += r.btn; o.st += r.pv; o.cp += r.complete; });
+    rows.forEach(function (r) { if (r.date > today) return; var o = dayOf(r.date); o.cost += r.cost; o.imp += r.impressions || 0; o.clk += r.clicks || 0; });
+    gPer.forEach(function (r) { if (r.date > today) return; var o = dayOf(r.date); o.btn += r.btn; o.st += r.pv; o.cp += r.complete; });
     var dd = Object.keys(dayM).sort().map(function (k) { return dayM[k]; });
     var mAgg = {};
     var mOf = function (m) { return mAgg[m] || (mAgg[m] = { name: m, cost: 0, imp: 0, clk: 0, btn: 0, pv: 0, cp: 0 }); };
@@ -1630,11 +1640,39 @@ var DELTA_ON = false;
   var CM_MEDIA = '메타';
   var CM_CAMP = [], CM_CAMP_OPEN = false;
   var CM_MIN_COST = 100000;
+  // GA4 utm 소재를 매체 소재에 맞춘다. 이름 그대로, 그다음 인코딩·대소문자·공백을 정리한 이름,
+  // 그다음 캠페인 안에서 하나뿐인 소재명, 끝으로 소재가 1개뿐인 캠페인 순서. 그래도 못 찾으면 -1
+  var ctKey = function (s) {
+    s = String(s === null || s === undefined ? '' : s);
+    try { s = decodeURIComponent(s.replace(/\+/g, ' ')); } catch (e) {}
+    s = s.replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase();
+    return s === '(none)' || s === '(not set)' ? '' : s;
+  };
+  var CT_IDX = null, CT_HIT = {}, CT_DAY_HTML = '';
+  var ctFind = function (r) {
+    var k0 = [r.campaign, r.ad_group, r.ad_content].join('|');
+    if (k0 in CT_HIT) return CT_HIT[k0];
+    if (!CT_IDX) {
+      CT_IDX = {};
+      D.mediaContent.forEach(function (x, i) {
+        var o = CT_IDX[x.campaign] || (CT_IDX[x.campaign] = { all: [], raw: {}, key: {}, name: {} });
+        var put = function (m, k) { (m[k] || (m[k] = [])).push(i); };
+        o.all.push(i); put(o.raw, (x.ad_group || '') + '|' + (x.content || '')); put(o.key, ctKey(x.ad_group) + '|' + ctKey(x.content)); put(o.name, ctKey(x.content));
+      });
+    }
+    var o = CT_IDX[r.campaign], hit = -1;
+    if (o) {
+      var name = ctKey(r.ad_content);
+      [o.raw[(r.ad_group || '') + '|' + (r.ad_content || '')], o.key[ctKey(r.ad_group) + '|' + name], name ? o.name[name] : null, o.all].some(function (l) { if (l && l.length === 1) { hit = l[0]; return true; } return false; });
+    }
+    return CT_HIT[k0] = hit;
+  };
+  var UNK = '소재 구분 안 됨';
   function renderMediaContent() {
     if (!sel.size) return noSel();
     var R = cardR('ct');
     var mTot = {};
-    D.mediaContent.forEach(function (r) { if (r.media && sel.has(r.class)) mTot[r.media] = (mTot[r.media] || 0) + r.cost; });
+    D.mediaCampaign.forEach(function (r) { if (r.media && sel.has(r.class)) mTot[r.media] = (mTot[r.media] || 0) + r.cost; });
     var mOpts = Object.keys(mTot).sort(function (x, y) { return mTot[y] - mTot[x]; });
     if (mOpts.indexOf(CM_MEDIA) < 0) CM_MEDIA = mOpts[0] || CM_MEDIA;
     var M = CM_MEDIA;
@@ -1647,15 +1685,35 @@ var DELTA_ON = false;
     var newG = function () { return { btn: 0, pv: 0, cp: 0 }; };
     var ga = (D.ga4Campaign || []).filter(function (r) { return gSet[r.campaign]; });
     var gPer = ga.filter(function (r) { return inR(r.date, R); });
-    var gAllC = {}; ga.forEach(function (r) { var k = r.campaign + '|' + r.ad_group + '|' + r.ad_content; var o = gAllC[k] || (gAllC[k] = newG()); o.btn += r.btn; o.pv += r.pv; o.cp += r.complete; });
+    // 선택 기간의 소재별(cAgg), 일자 x 소재별(cDay) 합계. 소재를 못 찾은 GA4 성과는 캠페인별로 '소재 구분 안 됨' 행에 모은다
+    var cAgg = {}, cDay = {};
+    var cAt = function (m, k, i, camp) {
+      if (m[k]) return m[k];
+      var x = i >= 0 ? D.mediaContent[i] : null;
+      return m[k] = { class: campClass[camp], campaign: camp, ad_group: x ? x.ad_group : null, content: x ? x.content : UNK, un: !x, cost: 0, impressions: 0, clicks: 0, g: newG() };
+    };
+    (D.contentDaily || []).forEach(function (r) {
+      var x = D.mediaContent[r.i]; if (!gSet[x.campaign] || !inR(r.date, R)) return;
+      [cAt(cAgg, r.i, r.i, x.campaign), cAt(cDay, r.date + '|' + r.i, r.i, x.campaign)].forEach(function (o) { o.cost += r.cost; o.impressions += r.imp; o.clicks += r.clk; });
+      cDay[r.date + '|' + r.i].date = r.date;
+    });
+    gPer.forEach(function (r) {
+      var i = ctFind(r), k = i >= 0 ? i : 'x' + r.campaign;
+      [cAt(cAgg, k, i, r.campaign), cAt(cDay, r.date + '|' + k, i, r.campaign)].forEach(function (o) { o.g.btn += r.btn; o.g.pv += r.pv; o.g.cp += r.complete; });
+      cDay[r.date + '|' + k].date = r.date;
+    });
+    var live = function (r) { return r.cost || r.impressions || r.clicks || r.g.btn || r.g.pv || r.g.cp; };
+    var cRows = Object.keys(cAgg).map(function (k) { return cAgg[k]; }).filter(live).sort(function (x, y) { return (x.un - y.un) || y.cost - x.cost || y.g.pv - x.g.pv; });
+    var unPv = 0, unBtn = 0; cRows.forEach(function (r) { if (r.un) { unPv += r.g.pv; unBtn += r.g.btn; } });
+    var noneTr = function (n) { return '<tr><td class="l" colspan="' + n + '">이 기간에는 데이터가 없습니다.</td></tr>'; };
     var rows = CM_CAMP.length ? (D.mediaCampDaily || []).filter(function (x) { return campOK(x.campaign) && inR(x.date, R); }).map(function (x) { return { date: x.date, cost: x.cost, impressions: x.imp, clicks: x.clk }; }) : rowsMD(R).filter(function (r) { return r.media === M; });
     var tot = { cost: 0, imp: 0, clk: 0 }, gt = newG();
     rows.forEach(function (r) { tot.cost += r.cost; tot.imp += r.impressions || 0; tot.clk += r.clicks || 0; });
     gPer.forEach(function (r) { gt.pv += r.pv; gt.btn += r.btn; gt.cp += r.complete; });
     var dayM = {};
     var dayOf = function (d) { return dayM[d] || (dayM[d] = { date: d, cost: 0, imp: 0, clk: 0, btn: 0, st: 0, cp: 0 }); };
-    rows.forEach(function (r) { if (r.date >= today) return; var o = dayOf(r.date); o.cost += r.cost; o.imp += r.impressions || 0; o.clk += r.clicks || 0; });
-    gPer.forEach(function (r) { if (r.date >= today) return; var o = dayOf(r.date); o.btn += r.btn; o.st += r.pv; o.cp += r.complete; });
+    rows.forEach(function (r) { if (r.date > today) return; var o = dayOf(r.date); o.cost += r.cost; o.imp += r.impressions || 0; o.clk += r.clicks || 0; });
+    gPer.forEach(function (r) { if (r.date > today) return; var o = dayOf(r.date); o.btn += r.btn; o.st += r.pv; o.cp += r.complete; });
     var dd = Object.keys(dayM).sort().map(function (k) { return dayM[k]; });
     var effRow = function (cost, imp, clk, g) {
       var cpaB = g.btn ? cost / g.btn : null, cpaS = g.pv ? cost / g.pv : null, cacC = g.cp ? cost / g.cp : null;
@@ -1664,14 +1722,18 @@ var DELTA_ON = false;
         '<td class="comp">' + pt(pct(g.pv, clk)) + '</td><td class="comp">' + pt(pct(g.cp, g.pv)) + '</td>';
     };
     var effTh = '<th>비용</th><th>노출</th><th>클릭</th><th>지원버튼클릭</th><th>지원시작</th><th>지원완료</th><th class="comp">버튼클릭CPA</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원시작률</th><th class="comp">지원완료율</th>';
-    var crow = D.mediaContent.filter(function (r) { return sel.has(r.class) && r.media === M && campOK(r.campaign); }).sort(function (x, y) { return y.cost - x.cost; });
+    var crow = cRows.filter(function (r) { return !r.un; });
+    var ctRow = function (r) {
+      return r.un ? '<td>-</td><td>-</td><td>-</td><td>' + won(r.g.btn) + '</td><td>' + won(r.g.pv) + '</td><td>' + won(r.g.cp) + '</td><td class="comp">-</td><td class="comp">-</td><td class="comp">-</td><td class="comp">-</td><td class="comp">' + pt(pct(r.g.cp, r.g.pv)) + '</td>'
+        : effRow(r.cost, r.impressions, r.clicks, r.g);
+    };
+    var ctHit = function (r) { return !mtQ || (r.campaign + ' ' + (r.ad_group || '') + ' ' + (r.content || '') + ' ' + lbl(r.class)).toLowerCase().indexOf(mtQ.toLowerCase()) >= 0; };
     var thumb = function (name) { return '<img class="thumb ph" data-thumb="' + esc(name || '') + '" alt="">'; };
-    var f = crow.filter(function (r) { return !mtQ || (r.campaign + ' ' + r.ad_group + ' ' + (r.content || '') + ' ' + lbl(r.class)).toLowerCase().indexOf(mtQ.toLowerCase()) >= 0; });
+    var f = cRows.filter(ctHit);
     var sTr = f.map(function (r) {
-      var g = gAllC[r.campaign + '|' + r.ad_group + '|' + r.content] || newG();
-      return '<tr><td class="l">' + esc(lbl(r.class)) + '</td><td class="l" title="' + esc(r.campaign) + '">' + esc(r.campaign) + '</td><td class="l">' + esc(r.ad_group || '-') + '</td><td class="l" title="' + esc(r.content || '') + '">' + esc(r.content || '-') + '</td>' + effRow(r.cost, r.impressions || 0, r.clicks || 0, g) + '</tr>';
+      return '<tr><td class="l">' + esc(lbl(r.class)) + '</td><td class="l" title="' + esc(r.campaign) + '">' + esc(r.campaign) + '</td><td class="l">' + esc(r.ad_group || '-') + '</td><td class="l" title="' + esc(r.content || '') + '">' + esc(r.content || '-') + '</td>' + ctRow(r) + '</tr>';
     }).join('');
-    var iTr = crow.map(function (r) {
+    var iTr = crow.filter(function (r) { return r.cost || r.impressions || r.clicks; }).map(function (r) {
       var cpm = r.impressions ? r.cost / r.impressions * 1000 : null, cpc = r.clicks ? r.cost / r.clicks : null;
       return '<tr><td class="l" title="' + esc(r.content || '') + '">' + esc(r.content || '-') + '</td><td>₩' + won(r.cost) + '</td><td>' + won(r.impressions) + '</td><td>' + won(r.clicks) + '</td><td>' + (cpm === null ? '-' : '₩' + won(cpm)) + '</td><td>' + pt(pct(r.clicks, r.impressions), 2) + '</td><td>' + (cpc === null ? '-' : '₩' + won(cpc)) + '</td></tr>';
     }).join('');
@@ -1688,7 +1750,7 @@ var DELTA_ON = false;
     ].join('');
     // 우수 소재 (광고비 기준 이상)
     var base = crow.filter(function (r) { return r.cost >= CM_MIN_COST; }).map(function (r) {
-      var g = gAllC[r.campaign + '|' + r.ad_group + '|' + r.content] || newG();
+      var g = r.g;
       return { r: r, g: g, ctr: pct(r.clicks, r.impressions), sCpa: g.pv ? r.cost / g.pv : null, cCac: g.cp ? r.cost / g.cp : null };
     });
     var topBy = function (key, asc) {
@@ -1716,7 +1778,7 @@ var DELTA_ON = false;
       var tg = {}, aggC = { cost: 0, imp: 0, clk: 0, pv: 0 };
       crow.forEach(function (r) {
         var v = pick(r, c.i);
-        var g = gAllC[r.campaign + '|' + r.ad_group + '|' + r.content] || newG();
+        var g = r.g;
         var o = tg[v] || (tg[v] = { v: v, names: {}, cost: 0, imp: 0, clk: 0, pv: 0, cp: 0 });
         o.names[r.content] = 1; o.cost += r.cost; o.imp += r.impressions || 0; o.clk += r.clicks || 0; o.pv += g.pv; o.cp += g.cp;
         aggC.cost += r.cost; aggC.imp += r.impressions || 0; aggC.clk += r.clicks || 0; aggC.pv += g.pv;
@@ -1731,17 +1793,16 @@ var DELTA_ON = false;
         var lab = TAG_LABEL[o.v] ? esc(TAG_LABEL[o.v]) + ' <span class="hint">(' + esc(o.v) + ')</span>' : esc(o.v);
         return '<tr><td class="l">' + lab + '</td><td>' + won(Object.keys(o.names).length) + '</td><td>₩' + won(o.cost) + '</td><td>' + pt(ctrO, 2) + '</td><td>' + (cpmO === null ? '-' : '₩' + won(cpmO)) + '</td><td>' + (cpcO === null ? '-' : '₩' + won(cpcO)) + '</td><td>' + won(o.pv) + '</td><td>' + won(o.cp) + '</td><td>' + pt(stO) + '</td><td>' + pt(cpO) + '</td><td>' + (cpaO === null ? '-' : '₩' + won(cpaO)) + '</td><td>' + diffTxt(dCtr, true) + '</td><td>' + diffTxt(dCpa, false) + '</td></tr>';
       }).join('');
-      return '<section class="card"><div class="card-h"><h2>' + esc(c.t) + ' 별 성과</h2><span class="hint">' + esc(M) + ', 전체 기간</span></div><div class="tbl" style="max-height:420px"><table><thead><tr><th class="l">값</th><th>소재 수</th><th>비용</th><th>CTR</th><th>CPM</th><th>CPC</th><th>지원시작</th><th>지원완료</th><th>지원시작률</th><th>지원완료율</th><th>지원시작CPA</th><th>CTR 평균 대비</th><th>지원시작CPA 평균 대비</th></tr></thead><tbody>' + body + '</tbody></table></div>' + notes([['구분', '소재명을 _로 나눈 ' + c.i + '번째 값'], ['평균', esc(M) + ' 전체 소재']]) + '</section>';
+      return '<section class="card"><div class="card-h"><h2>' + esc(c.t) + ' 별 성과</h2><span class="hint">' + esc(M) + ', ' + esc(R.text) + '</span></div><div class="tbl" style="max-height:420px"><table><thead><tr><th class="l">값</th><th>소재 수</th><th>비용</th><th>CTR</th><th>CPM</th><th>CPC</th><th>지원시작</th><th>지원완료</th><th>지원시작률</th><th>지원완료율</th><th>지원시작CPA</th><th>CTR 평균 대비</th><th>지원시작CPA 평균 대비</th></tr></thead><tbody>' + body + '</tbody></table></div>' + notes([['구분', '소재명을 _로 나눈 ' + c.i + '번째 값'], ['평균', esc(M) + ' 전체 소재 (선택 기간)'], (unPv || unBtn) && ['제외', '소재를 알 수 없는 지원버튼클릭 ' + won(unBtn) + '건, 지원시작 ' + won(unPv) + '건']]) + '</section>';
     }).join('');
     // 소재 별 일자 별 데이터 (캠페인 열 포함)
-    var gDay = {};
-    ga.forEach(function (r) { var k = r.date + '|' + r.campaign + '|' + r.ad_group + '|' + r.ad_content; var o = gDay[k] || (gDay[k] = newG()); o.btn += r.btn; o.pv += r.pv; o.cp += r.complete; });
-    var dailyRows = (D.mediaContentDaily || []).filter(function (r) { return gSet[r.campaign] && inR(r.date, R) && r.date < today && (!mtQ || (r.campaign + ' ' + r.ad_group + ' ' + (r.content || '')).toLowerCase().indexOf(mtQ.toLowerCase()) >= 0); })
-      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.cost - a.cost; });
-    var dailyTr = dailyRows.slice(0, 1000).map(function (r) {
-      var g = gDay[r.date + '|' + r.campaign + '|' + r.ad_group + '|' + r.content] || newG();
-      return '<tr><td class="l">' + esc(r.date) + '</td><td class="l">' + esc(lbl(campClass[r.campaign])) + '</td><td class="l" title="' + esc(r.campaign) + '">' + esc(r.campaign) + '</td><td class="l">' + esc(r.ad_group || '-') + '</td><td class="l" title="' + esc(r.content || '') + '">' + esc(r.content || '-') + '</td>' + effRow(r.cost, r.imp || 0, r.clk || 0, g) + '</tr>';
-    }).join('');
+    var dailyRows = Object.keys(cDay).map(function (k) { return cDay[k]; }).filter(function (r) { return live(r) && ctHit(r); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.un - b.un) || b.cost - a.cost; });
+    var dailyAll = dailyRows.map(function (r) {
+      return '<tr><td class="l">' + esc(r.date.replace(/-/g, '/')) + '</td><td class="l">' + esc(lbl(r.class)) + '</td><td class="l" title="' + esc(r.campaign) + '">' + esc(r.campaign) + '</td><td class="l">' + esc(r.ad_group || '-') + '</td><td class="l" title="' + esc(r.content || '') + '">' + esc(r.content || '-') + '</td>' + ctRow(r) + '</tr>';
+    });
+    CT_DAY_HTML = dailyAll.join(''); // CSV는 화면에 보이는 행 수와 관계없이 전부 담는다
+    var dailyTr = dailyAll.slice(0, 1000).join('');
     var hlItem = function (label, list, valFn) {
       var x = list[0];
       if (!x) return '<div class="hlc"><div class="hl-l"><div class="hl-k">' + label + '</div><div class="hint">조건에 맞는 소재가 없습니다.</div></div></div>';
@@ -1751,7 +1812,7 @@ var DELTA_ON = false;
       hlItem('CTR 고효율 소재', topBy('ctr', false), function (x) { return 'CTR ' + pt(x.ctr, 2) + ', 비용 ₩' + won(x.r.cost); }) +
       hlItem('지원시작 고효율 소재', topBy('sCpa', true), function (x) { return '지원시작CPA ₩' + won(x.sCpa) + ', 지원시작 ' + won(x.g.pv) + '건'; }) +
       hlItem('지원완료 고효율 소재', topBy('cCac', true), function (x) { return '지원완료CAC ₩' + won(x.cCac) + ', 지원완료 ' + won(x.g.cp) + '건'; }) +
-      '</div>' + notes([['지원 지표', 'GA4 기준, 광고 유입만 집계'], ['고효율 소재', '광고비 ' + won(CM_MIN_COST) + '원 이상 소재 중 1위 (전체 기간)']]);
+      '</div>' + notes([['지원 지표', 'GA4 기준, 광고 유입만 집계'], ['고효율 소재', '광고비 ' + won(CM_MIN_COST) + '원 이상 소재 중 1위 (선택 기간)']]);
     var mSel = '<select id="cmedia" class="search" style="width:auto;padding-right:28px">' + mOpts.map(function (m) { return '<option value="' + esc(m) + '"' + (m === M ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select>';
     var cLabel = CM_CAMP.length === 0 ? '전체 캠페인' : (CM_CAMP.length === 1 ? CM_CAMP[0] : '캠페인 ' + CM_CAMP.length + '개 선택');
     var cPanel = CM_CAMP_OPEN ? '<div class="cmpop"><div class="cmacts"><button type="button" class="btn ghost" data-act="cmClear">전체 해제</button><span class="hint">' + '캠페인 ' + cOpts.length + '개</span></div>' + cOpts.map(function (c) { return '<label class="cmopt"><input type="checkbox" data-act="cmTog" data-c="' + esc(c) + '"' + (CM_CAMP.indexOf(c) >= 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>'; }).join('') + '</div>' : '';
@@ -1760,13 +1821,13 @@ var DELTA_ON = false;
       '<section class="card"><div class="card-h"><h2>매체 선택</h2><div class="card-ctl">' + mSel + '</div></div><div class="card-ctl" style="margin-top:10px"><span class="hint">캠페인</span>' + cWrap + '<span class="hint">비워 두면 전체 캠페인</span></div></section>' +
       '<div class="grid-21 kpi-wide"><section class="card">' + cardHead('ct', '핵심 지표 · ' + esc(M), R) + '<div class="kpis k3">' + kpiH + '</div>' + hlHtml + '</section>' +
       trendCard(dd, undefined, { title: '일자별 지원 추이 (GA4) · ' + esc(M), cpaL: '지원시작CPA', cacL: '지원완료CAC', unit: '건', lineN: 'GA4 기준' }) + '</div>' +
-      '<section class="card"><div class="card-h"><h2>우수 소재 · CTR</h2><span class="hint">광고비 ' + won(CM_MIN_COST) + '원 이상, CTR 높은 순 (전체 기간)</span></div>' + topCtr + '</section>' +
-      '<section class="card"><div class="card-h"><h2>우수 소재 · 지원시작</h2><span class="hint">광고비 ' + won(CM_MIN_COST) + '원 이상, 지원시작CPA 낮은 순 (전체 기간)</span></div>' + topSt + '</section>' +
-      '<section class="card"><div class="card-h"><h2>우수 소재 · 지원완료</h2><span class="hint">광고비 ' + won(CM_MIN_COST) + '원 이상, 지원완료CAC 낮은 순 (전체 기간)</span></div>' + topCp + '</section>' +
+      '<section class="card"><div class="card-h"><h2>우수 소재 · CTR</h2><span class="hint">광고비 ' + won(CM_MIN_COST) + '원 이상, CTR 높은 순, ' + esc(R.text) + '</span></div>' + topCtr + '</section>' +
+      '<section class="card"><div class="card-h"><h2>우수 소재 · 지원시작</h2><span class="hint">광고비 ' + won(CM_MIN_COST) + '원 이상, 지원시작CPA 낮은 순, ' + esc(R.text) + '</span></div>' + topSt + '</section>' +
+      '<section class="card"><div class="card-h"><h2>우수 소재 · 지원완료</h2><span class="hint">광고비 ' + won(CM_MIN_COST) + '원 이상, 지원완료CAC 낮은 순, ' + esc(R.text) + '</span></div>' + topCp + '</section>' +
       tagTables +
-      '<section class="card"><div class="card-h"><h2>소재 별 지원 효율</h2><div class="card-ctl"><span class="hint">' + esc(M) + ', 전체 기간</span><input class="search" id="mtq" placeholder="소재·그룹·캠페인 검색" value="' + esc(mtQ) + '"></div></div><div class="tbl" style="max-height:620px"><table><thead><tr><th class="l">과정</th><th class="l">캠페인</th><th class="l">그룹</th><th class="l">소재</th>' + effTh + '</tr></thead><tbody>' + sTr + '</tbody></table></div>' + notes([['지원 지표', 'GA4 utm 소재 기준']]) + '</section>' +
-      '<section class="card"><div class="card-h"><h2>소재 별 일자 별 데이터</h2><span class="hint">' + esc(M) + ', ' + esc(R.text) + '</span></div><div class="tbl" style="max-height:560px"><table><thead><tr><th class="l">날짜</th><th class="l">과정</th><th class="l">캠페인</th><th class="l">그룹</th><th class="l">소재</th>' + effTh + '</tr></thead><tbody>' + (dailyTr || '<tr><td class="l" colspan="16">이 기간에는 일자별 소재 데이터가 없습니다.</td></tr>') + '</tbody></table></div>' + notes([['집계', '2026/12/01부터 전일까지'], ['표시', '최대 1,000행']]) + '</section>' +
-      '<section class="card"><div class="card-h"><h2>소재 별 유입 효율</h2><span class="hint">' + esc(M) + ', 전체 기간</span></div><div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">소재</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + iTr + '</tbody></table></div></section>';
+      '<section class="card"><div class="card-h"><h2>소재 별 지원 효율</h2><div class="card-ctl"><span class="hint">' + esc(M) + ', ' + esc(R.text) + '</span><input class="search" id="mtq" placeholder="소재·그룹·캠페인 검색" value="' + esc(mtQ) + '"></div></div><div class="tbl" style="max-height:620px"><table><thead><tr><th class="l">과정</th><th class="l">캠페인</th><th class="l">그룹</th><th class="l">소재</th>' + effTh + '</tr></thead><tbody>' + (sTr || noneTr(15)) + '</tbody></table></div>' + notes([['지원 지표', 'GA4 utm 소재 기준'], (unPv || unBtn) && [UNK, 'GA4에는 있지만 매체 데이터에서 같은 이름의 소재를 찾지 못한 성과']]) + '</section>' +
+      '<section class="card"><div class="card-h"><h2>소재 별 일자 별 데이터</h2><span class="hint">' + esc(M) + ', ' + esc(R.text) + '</span></div><div class="tbl" id="ctDaily" style="max-height:560px"><table><thead><tr><th class="l">날짜</th><th class="l">과정</th><th class="l">캠페인</th><th class="l">그룹</th><th class="l">소재</th>' + effTh + '</tr></thead><tbody>' + (dailyTr || '<tr><td class="l" colspan="16">이 기간에는 데이터가 없습니다.</td></tr>') + '</tbody></table></div>' + notes([dailyAll.length > 1000 && ['표시', '전체 ' + won(dailyAll.length) + '행 중 최근 1,000행 (CSV는 전부 포함)'], todayNote(dailyRows)]) + '</section>' +
+      '<section class="card"><div class="card-h"><h2>소재 별 유입 효율</h2><span class="hint">' + esc(M) + ', ' + esc(R.text) + '</span></div><div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">소재</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + (iTr || noneTr(7)) + '</tbody></table></div></section>';
   }
 
   // ---------- 캘린더: 과정 목표 시트의 모집 시작일, 종료일 ----------
@@ -1963,6 +2024,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     if (btn) {
       var w = btn.closest('.csv-row').nextElementSibling, tt = w && w.querySelector('table');
       if (!tt) return;
+      if (tt.closest('#ctDaily')) { var full = document.createElement('table'); full.innerHTML = '<thead>' + tt.tHead.innerHTML + '</thead><tbody>' + CT_DAY_HTML + '</tbody>'; tt = full; }
       var lines = tt.closest('#routes') ? rtCsv() : Array.prototype.map.call(tt.querySelectorAll('tr'), function (tr) {
         return Array.prototype.map.call(tr.children, function (c) { return '"' + c.textContent.trim().replace(/"/g, '""') + '"'; }).join(',');
       });
