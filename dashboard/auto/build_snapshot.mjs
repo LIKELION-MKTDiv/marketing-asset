@@ -618,12 +618,16 @@ async function vercelDeploy(token, files) {
   const team = (teams.teams || []).find((t) => t.slug === CFG.vercelTeamSlug);
   if (!team) throw new Error('Vercel 팀을 찾지 못했습니다');
   const q = `teamId=${team.id}`;
-  // 로그인 함수(api/)가 데이터 키를 만들 때 쓰는 암호. 실패해도 이전에 등록된 값이 남아 있으므로 배포는 계속한다
-  const env = await fetch(`https://api.vercel.com/v10/projects/${CFG.vercelProject}/env?${q}&upsert=true`, {
-    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-    body: JSON.stringify({ key: 'DASHBOARD_PASSWORD', value: process.env.DASHBOARD_PASSWORD, type: 'sensitive', target: ['production'] }),
-  });
-  console.log(env.ok ? '로그인용 환경변수 등록 완료' : '로그인용 환경변수 등록 실패: ' + env.status);
+  // 서버 함수(api/)가 쓰는 값. DASHBOARD_PASSWORD는 데이터 키, DASHBOARD_REFRESH_TOKEN은 새로고침 버튼용이다.
+  // 등록에 실패해도 이전에 등록된 값이 남아 있으므로 배포는 계속한다
+  for (const key of ['DASHBOARD_PASSWORD', 'DASHBOARD_REFRESH_TOKEN']) {
+    if (!process.env[key]) { console.log('환경변수 없음, 등록 생략: ' + key); continue; }
+    const env = await fetch(`https://api.vercel.com/v10/projects/${CFG.vercelProject}/env?${q}&upsert=true`, {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ key, value: process.env[key], type: 'sensitive', target: ['production'] }),
+    });
+    console.log(env.ok ? '환경변수 등록 완료: ' + key : '환경변수 등록 실패: ' + key + ' ' + env.status);
+  }
   const uploaded = [];
   for (const f of files) {
     const sha = crypto.createHash('sha1').update(f.data).digest('hex');
@@ -713,7 +717,7 @@ async function main() {
     // 이 파일은 dashboard/auto/ 에 있고, 정적 파일은 dashboard/deploy/ 에 있다
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'deploy');
     const staticFiles = ['index.html', 'icon-512.png', 'logo-white.png', 'robots.txt', 'vercel.json',
-      'api/_lib.mjs', 'api/login.mjs', 'api/callback.mjs', 'api/key.mjs', 'api/logout.mjs'];
+      'api/_lib.mjs', 'api/login.mjs', 'api/callback.mjs', 'api/key.mjs', 'api/logout.mjs', 'api/refresh.mjs'];
     const files = [{ file: 'data.enc.json', data: Buffer.from(encText) }];
     for (const f of staticFiles) files.push({ file: f, data: await fs.readFile(path.join(root, f)) });
     const vt = process.env.VERCEL_TOKEN;
