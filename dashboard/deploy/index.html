@@ -58,6 +58,7 @@ nav a.cmpbtn.on{background:#fff;color:#111;box-shadow:0 0 0 2px var(--brand)}
 .tbl tr.mcpick td.comp{background:#ffd3ad}
 .meta{font-size:12px;color:#bdbdbd}
 .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.12);color:#d8d8d8;margin-left:6px}
+#refresh-msg:not(:empty){display:block;margin-top:6px;color:#ff9b8f}
 .pill.live{background:var(--ok);color:#fff}
 .selbar{border-top:1px solid #2a2a2a;background:var(--hero)}
 .selbar-in{max-width:1280px;margin:0 auto;padding:8px 24px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#bdbdbd}
@@ -377,7 +378,7 @@ th[data-dir=desc]::after{content:' \25BC';font-size:10px;color:var(--brand)}
   <div class="top-in">
     <div class="brand"><img class="brand-logo" src="logo-white.png" alt="멋쟁이사자처럼"><span class="brand-sep"></span><div class="brand-t">2027 마케팅 대시보드</div></div>
     <nav id="nav"></nav>
-    <div class="meta"><span id="asof"></span><span id="mode" class="pill"></span><button type="button" id="logout" class="pill" style="display:none;cursor:pointer;border:0;font-family:inherit">로그아웃</button></div>
+    <div class="meta"><span id="asof"></span><button type="button" id="refresh" class="pill" style="display:none;cursor:pointer;border:0;font-family:inherit" title="시트, 매체, GA4 데이터를 다시 읽어 반영합니다 (약 1분)">새로고침</button><span id="mode" class="pill"></span><button type="button" id="logout" class="pill" style="display:none;cursor:pointer;border:0;font-family:inherit">로그아웃</button><div id="refresh-msg" role="status"></div></div>
   </div>
   <div class="selbar"><div class="selbar-in" id="selbar"></div></div>
 </header>
@@ -2282,6 +2283,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     $('#mode').textContent = email || '잠금 해제';
     $('#mode').classList.add('live');
     $('#logout').style.display = email ? '' : 'none';
+    $('#refresh').style.display = email ? '' : 'none';
     initSel();
     render();
   }
@@ -2289,7 +2291,50 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     $('#mode').textContent = '확인 중';
     $('#app').innerHTML = '<div class="empty" role="status">' + esc(msg) + '</div>';
   }
+  // 새로고침 버튼: 서버에 갱신을 요청하고, 끝나면 보던 탭과 필터를 그대로 둔 채 데이터만 바꾼다
+  var RF_ERR = { login: '로그인이 만료됐습니다. 페이지를 다시 열어 로그인해 주세요.', token: '새로고침 연결 키에 문제가 있습니다. 담당자에게 알려 주세요.', limit: '최근 24시간 새로고침 횟수를 넘었습니다. 다음 자동 갱신 때 반영됩니다.', failed: '갱신하지 못해 이전 데이터를 유지합니다. 시트 값을 확인한 뒤 다시 눌러 주세요.', slow: '갱신이 늦어지고 있습니다. 잠시 후 페이지를 다시 열어 주세요.', server: '갱신 요청에 실패했습니다. 잠시 후 다시 눌러 주세요.' };
+  async function refreshData() {
+    var call = async function (url, init) {
+      var r = await fetch(url, Object.assign({ cache: 'no-store' }, init)), j = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(j.error || 'server');
+      return j;
+    };
+    var wait = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+    var t0 = Date.now(), after = (await call('/api/refresh', { method: 'POST' })).after, miss = 0;
+    for (;;) {
+      await wait(5000);
+      if (Date.now() - t0 > 600000) throw new Error('slow');
+      var s;
+      // 확인 요청이 잠깐 끊겨도 갱신은 계속되므로 세 번까지는 다시 확인한다
+      try { s = (await call('/api/refresh?after=' + after)).state; miss = 0; } catch (x) { if (RF_ERR[x.message] && x.message !== 'server' || ++miss > 3) throw x; continue; }
+      if (s === 'failed') throw new Error('failed');
+      if (s === 'done') break;
+    }
+    var old = D.generatedAt, data;
+    for (var i = 0; ; i++) {
+      META = null; data = await unlockByLogin();
+      if (data.generatedAt !== old) break;
+      if (i >= 5) throw new Error('slow');
+      await wait(3000);
+    }
+    if (kstStamp(data.generatedAt).slice(0, 10) !== today) { location.reload(); return; }
+    D = prepGA4(data); DMAX = computeMax(); CT_IDX = null; CT_HIT = {};
+    $('#asof').textContent = '데이터 기준 ' + kstStamp(D.generatedAt);
+    render();
+  }
+  document.addEventListener('click', async function (e) {
+    var b = e.target.closest && e.target.closest('#refresh');
+    if (!b || b.disabled) return;
+    var msg = $('#refresh-msg'), t0 = Date.now(), tm = setInterval(show, 1000);
+    function show() { var s = Math.floor((Date.now() - t0) / 1000); b.textContent = '갱신 중 ' + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+    b.disabled = true; b.style.cursor = 'default'; msg.textContent = ''; show();
+    try { await refreshData(); b.textContent = '반영 완료'; }
+    catch (x) { b.textContent = '갱신 실패'; msg.textContent = RF_ERR[x.message] || RF_ERR.server; }
+    clearInterval(tm);
+    setTimeout(function () { b.disabled = false; b.style.cursor = 'pointer'; b.textContent = '새로고침'; }, 4000);
+  });
   function showGate(msg) {
+    $('#refresh').style.display = 'none';
     $('#nav').innerHTML = '';
     $('#selbar').innerHTML = '';
     $('#asof').textContent = '';
