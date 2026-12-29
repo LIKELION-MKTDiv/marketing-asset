@@ -119,6 +119,8 @@ tbody tr:last-child td{border-bottom:0}
 .rthz:hover::after,.rthz.on::after{top:0;bottom:0;width:3px;background:var(--brand)}
 .rtw-line{position:fixed;z-index:70;width:2px;margin-left:-2px;background:var(--brand);pointer-events:none}
 .widech{overflow-x:auto}@media(max-width:640px){.widech svg{min-width:820px}}
+.xs{background-image:linear-gradient(rgba(31,111,209,.2),rgba(31,111,209,.2))!important}
+#xsmsg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90;display:none;background:#161616;color:#fff;border-radius:999px;padding:9px 18px;font-size:13px;pointer-events:none;white-space:nowrap}
 .rtw-btn{display:none;border:1px solid var(--brand);background:#fff;color:var(--brand);border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.has-w .rtw-btn{display:inline-block}
 .rt td.rtst{background:#f0f7fe}.rt th.rtst{background:#e0effc}.rt td.rtft{background:#fffbe8}.rt th.rtft{background:#fdf3c8}.rt td.rtcn{background:#fdf1f1}.rt th.rtcn{background:#fae1e1}
 .rtfb{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:3px;padding:0;border:0;border-radius:5px;background:none;color:#b5b5b5;cursor:pointer;vertical-align:middle}
@@ -1219,6 +1221,91 @@ var DELTA_ON = false;
     var c = rtwLast.c, h = c >= 0 && rtwLast.n > 1 && document.querySelector('#routes .rthz[data-w="' + c + '"]'); if (!h) return;
     rtwLast.c = -1; rtwApply(c); RTW[c] = Math.max(rtwMin(h.parentNode), Math.min(900, h.parentNode.offsetWidth + 2)); rtwApply(); rtwSave();
   });
+  // ---------- 표 드래그 복사 ----------
+  // 칸을 넘어 끌면 사각형 범위를 고르고, 복사하면 시트에 칸별로 붙는다. 한 칸 안에서 끌면 평소처럼 글자가 선택된다
+  (function () {
+    var S = null, R = null, on = [], timer = 0, msgT = 0;
+    var msg = document.createElement('div'); msg.id = 'xsmsg'; msg.setAttribute('role', 'status'); document.body.appendChild(msg);
+    var say = function (t, ms) { clearTimeout(msgT); msg.textContent = t; msg.style.display = t ? 'block' : 'none'; if (ms) msgT = setTimeout(function () { msg.style.display = 'none'; }, ms); };
+    var cellAt = function (el) { var c = el && el.closest && el.closest('#app td, #app th'); return c && c.closest('.tbl, .vt2-wrap') ? c : null; };
+    var clear = function () { on.forEach(function (c) { c.classList.remove('xs'); }); on = []; R = null; say(''); };
+    // 합쳐진 칸(rowspan, colspan)까지 계산한 칸 위치. 접힌 행은 뺀다
+    var gridOf = function (table) {
+      var g = [], pos = new Map();
+      Array.prototype.filter.call(table.rows, function (r) { return r.getClientRects().length; }).forEach(function (r, y) {
+        g[y] = g[y] || []; var x = 0;
+        Array.prototype.forEach.call(r.cells, function (c) {
+          while (g[y][x]) x++;
+          pos.set(c, { x: x, y: y, x2: x + c.colSpan - 1, y2: y + c.rowSpan - 1 });
+          for (var i = 0; i < c.rowSpan; i++) for (var j = 0; j < c.colSpan; j++) { g[y + i] = g[y + i] || []; g[y + i][x + j] = c; }
+        });
+      });
+      return { g: g, pos: pos };
+    };
+    var paint = function (cell) {
+      var a = S.grid.pos.get(S.cell), b = S.grid.pos.get(cell); if (!a || !b) return;
+      R = { grid: S.grid, table: S.table, x: Math.min(a.x, b.x), x2: Math.max(a.x2, b.x2), y: Math.min(a.y, b.y), y2: Math.min(Math.max(a.y2, b.y2), S.grid.g.length - 1) };
+      var next = new Set();
+      for (var y = R.y; y <= R.y2; y++) for (var x = R.x; x <= R.x2; x++) { var c = R.grid.g[y][x]; if (c) next.add(c); }
+      on.forEach(function (c) { if (!next.has(c)) c.classList.remove('xs'); });
+      next.forEach(function (c) { c.classList.add('xs'); });
+      on = Array.from(next);
+      say((R.y2 - R.y + 1) + '행 ' + (R.x2 - R.x + 1) + '열 선택, ' + (/Mac/.test(navigator.platform) ? '⌘C' : 'Ctrl+C') + '로 복사');
+    };
+    // 끄는 위치의 칸까지 고르고, 표나 화면 가장자리에서는 자동으로 스크롤한다
+    var track = function () {
+      if (!S || !S.table.isConnected) { stop(); return; }
+      var w = S.wrap, b = w.getBoundingClientRect(), hd = S.table.tHead, l = b.left, r = b.left + w.clientWidth, t = b.top, m = b.top + w.clientHeight, E = 22, sp = 16;
+      if (hd && !hd.contains(S.cell) && w.scrollTop > 0) t = Math.max(t, hd.rows[0].cells[0].getBoundingClientRect().bottom);
+      if (S.live) {
+        if (S.px > r - E) w.scrollLeft += sp; else if (S.px < l + E) w.scrollLeft -= sp;
+        if (S.py > m - E) w.scrollTop += sp; else if (S.py < t + E) w.scrollTop -= sp;
+        var top = document.querySelector('header, nav'); top = top ? top.getBoundingClientRect().bottom : 0;
+        if (S.py > innerHeight - E) scrollBy(0, sp); else if (S.py < top + E) scrollBy(0, -sp);
+      }
+      var c = cellAt(document.elementFromPoint(Math.max(l + 2, Math.min(r - 3, S.px)), Math.max(t + 2, Math.min(m - 3, S.py))));
+      if (!c || c.closest('table') !== S.table || (c === S.cell && !S.live)) return;
+      if (!S.live) { S.live = true; S.grid = gridOf(S.table); timer = setInterval(track, 40); }
+      getSelection().removeAllRanges();
+      if (c !== S.last) { S.last = c; paint(c); }
+    };
+    var stop = function () { clearInterval(timer); timer = 0; S = null; };
+    var skip = false; // 끌기 직후의 클릭은 정렬이나 행 강조로 이어지지 않게 막는다
+    document.addEventListener('mousedown', function (e) {
+      skip = false; if (e.button) return;
+      stop(); if (R) clear();
+      var c = cellAt(e.target); if (!c || e.target.closest('button, input, select, a, .rthz')) return;
+      S = { cell: c, table: c.closest('table'), wrap: c.closest('.tbl, .vt2-wrap'), px: e.clientX, py: e.clientY, x0: e.clientX, y0: e.clientY, live: false };
+    });
+    document.addEventListener('mousemove', function (e) {
+      if (!S) return; if (!(e.buttons & 1)) { stop(); return; }
+      S.px = e.clientX; S.py = e.clientY;
+      if (S.live) e.preventDefault(); else if (Math.abs(S.px - S.x0) + Math.abs(S.py - S.y0) < 4) return;
+      track();
+    });
+    document.addEventListener('selectstart', function (e) { if (S && S.live) e.preventDefault(); });
+    document.addEventListener('dragstart', function (e) { if (S && e.target.closest && e.target.closest('.tbl, .vt2-wrap')) e.preventDefault(); }); // 소재 이미지가 끌려 나오지 않게
+    document.addEventListener('mouseup', function (e) {
+      if (!S || e.button) return;
+      skip = S.live || (Math.abs(e.clientX - S.x0) + Math.abs(e.clientY - S.y0) >= 4 && !getSelection().isCollapsed);
+      stop();
+    });
+    document.addEventListener('click', function (e) { if (!skip) return; skip = false; if (e.target.closest && e.target.closest('#app')) e.stopPropagation(); }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && R) clear(); });
+    document.addEventListener('copy', function (e) {
+      if (!R || !R.table.isConnected || !getSelection().isCollapsed || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return;
+      var seen = new Set(), out = [];
+      for (var y = R.y; y <= R.y2; y++) {
+        var row = [];
+        for (var x = R.x; x <= R.x2; x++) { var c = R.grid.g[y][x]; row.push(c && !seen.has(c) ? c.textContent.replace(/\s+/g, ' ').trim() : ''); if (c) seen.add(c); }
+        out.push(row.join('\t'));
+      }
+      e.clipboardData.setData('text/plain', out.join('\n')); e.preventDefault();
+      say('복사했습니다. 시트에 바로 붙여넣을 수 있습니다', 2000);
+    });
+    // 화면이 다시 그려지면 선택도 지운다
+    new MutationObserver(function () { if (R && !R.table.isConnected) clear(); }).observe(document.getElementById('app'), { childList: true, subtree: true });
+  })();
   function rtRefresh() {
     var b = document.getElementById('rtBody'); if (!b) return;
     var w = b.querySelector('.tbl'), x = w ? w.scrollLeft : 0;
@@ -1320,7 +1407,7 @@ var DELTA_ON = false;
   function routeCard(R) {
     return '<section class="card" id="routes"><div class="card-h"><h2>지원자별 유입 경로</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + '</span><input class="search" id="rtq" aria-label="전체 열 검색" placeholder="전체 열에서 검색" value="' + esc(rtQ) + '"></div></div>' +
       '<div id="rtBody">' + rtBody() + '</div>' +
-      '' + notes([['기준', '지원시작일, user_id와 과정 조합당 1건, 테스트 제외'], ['지원시작 유입', '과정 지원페이지를 처음 조회한 세션의 캠페인'], ['첫유입', 'user_id의 최초 획득 캠페인 (kdt, hdc01 캠페인만)'], ['조작', '열 이름은 정렬, 깔때기는 필터, 열 제목 오른쪽 선은 너비 조절 (끌기, 두 번 누르면 내용에 맞춤)']]) + '</section>';
+      '' + notes([['기준', '지원시작일, user_id와 과정 조합당 1건, 테스트 제외'], ['지원시작 유입', '과정 지원페이지를 처음 조회한 세션의 캠페인'], ['첫유입', 'user_id의 최초 획득 캠페인 (kdt, hdc01 캠페인만)'], ['조작', '열 이름은 정렬, 깔때기는 필터, 열 제목 오른쪽 선은 너비 조절 (끌기, 두 번 누르면 내용에 맞춤), 칸을 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>';
   }
 
   // ---------- 비교 탭: 비교 A와 비교 B의 과정, 기간을 각각 고른다 ----------
@@ -1529,7 +1616,7 @@ var DELTA_ON = false;
       '<div class="grid-21 kpi-wide"><section class="card">' + cardHead('mc', '핵심 지표', R) + '<div class="kpis k3">' + kpiH + '</div>' + notes([['지원 지표', 'GA4 기준, 광고 유입만 집계'], ['제외', '과정에 연결되지 않은 캠페인']]) + '</section>' +
       trendCard(dd, undefined, { title: '일자별 지원 추이 (GA4)', cpaL: '지원시작CPA', cacL: '지원완료CAC', unit: '건', lineN: 'GA4 기준' }) + '</div>' +
       '<section class="card"><div class="card-h"><h2>매체 별 지원 효율</h2><span class="hint">' + esc(R.text) + '</span></div><div class="tbl"><table><thead><tr><th class="l">매체</th>' + effTh + '</tr></thead><tbody>' + mTr + '</tbody></table></div></section>' +
-      '<section class="card"><div class="card-h"><h2>캠페인 별 지원 효율</h2><div class="card-ctl"><span class="hint">전체 기간</span><input class="search" id="mcq" placeholder="캠페인·매체·과정 검색" value="' + esc(mcQ) + '"></div></div>' + pickNotice + '<div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">과정</th><th class="l">매체</th><th class="l">캠페인</th>' + effTh + '</tr></thead><tbody>' + cTr + '</tbody></table></div>' + notes([['지원 지표', 'GA4 utm 캠페인 기준'], ['조작', '행을 누르면 아래 일자별 표에 그 캠페인만 표시']]) + '</section>' +
+      '<section class="card"><div class="card-h"><h2>캠페인 별 지원 효율</h2><div class="card-ctl"><span class="hint">전체 기간</span><input class="search" id="mcq" placeholder="캠페인·매체·과정 검색" value="' + esc(mcQ) + '"></div></div>' + pickNotice + '<div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">과정</th><th class="l">매체</th><th class="l">캠페인</th>' + effTh + '</tr></thead><tbody>' + cTr + '</tbody></table></div>' + notes([['지원 지표', 'GA4 utm 캠페인 기준'], ['조작', '행을 누르면 아래 일자별 표에 그 캠페인만 표시, 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>' +
       '<section class="card"><div class="card-h"><h2>캠페인 별 유입 효율</h2><span class="hint">전체 기간</span></div><div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">캠페인</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + iTr + '</tbody></table></div></section>' + dailySection;
   }
 
