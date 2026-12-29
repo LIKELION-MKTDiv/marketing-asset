@@ -1546,7 +1546,9 @@ var DELTA_ON = false;
     var ga = (D.ga4Campaign || []).filter(function (r) { return gSet[r.campaign]; });
     var gPer = ga.filter(function (r) { return inR(r.date, R); });
     var newG = function () { return { btn: 0, pv: 0, cp: 0 }; };
-    var gAll = {}; ga.forEach(function (r) { var o = gAll[r.campaign] || (gAll[r.campaign] = newG()); o.btn += r.btn; o.pv += r.pv; o.cp += r.complete; });
+    // 캠페인 표도 위 매체 표와 같은 선택 기간으로 집계한다
+    var gAll = {}; gPer.forEach(function (r) { var o = gAll[r.campaign] || (gAll[r.campaign] = newG()); o.btn += r.btn; o.pv += r.pv; o.cp += r.complete; });
+    var cPer = {}; (D.mediaCampDaily || []).forEach(function (x) { if (!gSet[x.campaign] || !inR(x.date, R)) return; var o = cPer[x.campaign] || (cPer[x.campaign] = { cost: 0, impressions: 0, clicks: 0 }); o.cost += x.cost || 0; o.impressions += x.imp || 0; o.clicks += x.clk || 0; });
     var tot = { cost: 0, imp: 0, clk: 0 }, gt = newG();
     rows.forEach(function (r) { tot.cost += r.cost; tot.imp += r.impressions || 0; tot.clk += r.clicks || 0; });
     gPer.forEach(function (r) { gt.btn += r.btn; gt.pv += r.pv; gt.cp += r.complete; });
@@ -1568,7 +1570,10 @@ var DELTA_ON = false;
     };
     var effTh = '<th>비용</th><th>노출</th><th>클릭</th><th>지원버튼클릭</th><th>지원시작</th><th>지원완료</th><th class="comp">버튼클릭CPA</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원시작률</th><th class="comp">지원완료율</th>';
     var mTr = mList.map(function (o) { return '<tr><td class="l">' + esc(o.name) + '</td>' + effRow(o.cost, o.imp, o.clk, o) + '</tr>'; }).join('');
-    var fAll = camp.slice().sort(function (x, y) { return y.cost - x.cost; });
+    var fAll = camp.map(function (r) { var o = cPer[r.campaign] || { cost: 0, impressions: 0, clicks: 0 }; return { class: r.class, media: r.media, campaign: r.campaign, cost: o.cost, impressions: o.impressions, clicks: o.clicks }; })
+      .filter(function (r) { var g = gAll[r.campaign]; return r.cost || r.impressions || r.clicks || (g && (g.btn || g.pv || g.cp)); })
+      .sort(function (x, y) { return y.cost - x.cost; });
+    var noCamp = function (n) { return '<tr><td class="l" colspan="' + n + '">이 기간에는 캠페인 데이터가 없습니다.</td></tr>'; };
     var f = fAll.filter(function (r) { return !mcQ || (r.campaign + ' ' + (r.media || '') + ' ' + lbl(r.class)).toLowerCase().indexOf(mcQ.toLowerCase()) >= 0; });
     var cTr = f.map(function (r) { return '<tr data-act="mcPick" data-c="' + esc(r.campaign) + '"' + (MC_PICK === r.campaign ? ' class="mcpick"' : '') + '><td class="l">' + esc(lbl(r.class)) + '</td><td class="l">' + esc(r.media || '-') + '</td><td class="l" title="' + esc(r.campaign) + '">' + esc(r.campaign) + '</td>' + effRow(r.cost, r.impressions || 0, r.clicks || 0, gAll[r.campaign] || newG()) + '</tr>'; }).join('');
     var iTr = fAll.map(function (r) {
@@ -1616,8 +1621,8 @@ var DELTA_ON = false;
       '<div class="grid-21 kpi-wide"><section class="card">' + cardHead('mc', '핵심 지표', R) + '<div class="kpis k3">' + kpiH + '</div>' + notes([['지원 지표', 'GA4 기준, 광고 유입만 집계'], ['제외', '과정에 연결되지 않은 캠페인']]) + '</section>' +
       trendCard(dd, undefined, { title: '일자별 지원 추이 (GA4)', cpaL: '지원시작CPA', cacL: '지원완료CAC', unit: '건', lineN: 'GA4 기준' }) + '</div>' +
       '<section class="card"><div class="card-h"><h2>매체 별 지원 효율</h2><span class="hint">' + esc(R.text) + '</span></div><div class="tbl"><table><thead><tr><th class="l">매체</th>' + effTh + '</tr></thead><tbody>' + mTr + '</tbody></table></div></section>' +
-      '<section class="card"><div class="card-h"><h2>캠페인 별 지원 효율</h2><div class="card-ctl"><span class="hint">전체 기간</span><input class="search" id="mcq" placeholder="캠페인·매체·과정 검색" value="' + esc(mcQ) + '"></div></div>' + pickNotice + '<div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">과정</th><th class="l">매체</th><th class="l">캠페인</th>' + effTh + '</tr></thead><tbody>' + cTr + '</tbody></table></div>' + notes([['지원 지표', 'GA4 utm 캠페인 기준'], ['조작', '행을 누르면 아래 일자별 표에 그 캠페인만 표시, 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>' +
-      '<section class="card"><div class="card-h"><h2>캠페인 별 유입 효율</h2><span class="hint">전체 기간</span></div><div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">캠페인</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + iTr + '</tbody></table></div></section>' + dailySection;
+      '<section class="card"><div class="card-h"><h2>캠페인 별 지원 효율</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + '</span><input class="search" id="mcq" placeholder="캠페인·매체·과정 검색" value="' + esc(mcQ) + '"></div></div>' + pickNotice + '<div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">과정</th><th class="l">매체</th><th class="l">캠페인</th>' + effTh + '</tr></thead><tbody>' + (cTr || noCamp(14)) + '</tbody></table></div>' + notes([['지원 지표', 'GA4 utm 캠페인 기준'], ['조작', '행을 누르면 아래 일자별 표에 그 캠페인만 표시, 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>' +
+      '<section class="card"><div class="card-h"><h2>캠페인 별 유입 효율</h2><span class="hint">' + esc(R.text) + '</span></div><div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">캠페인</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + (iTr || noCamp(7)) + '</tbody></table></div></section>' + dailySection;
   }
 
   var TAG_LABEL = {"i":"이미지","v":"비디오","slide":"슬라이드","object":"오브젝트","human":"인물","text":"텍스트","ai":"AI 생성","selfcam":"셀프캠","student":"수강생 인터뷰","interview":"인터뷰","im":"이미지 기반/영상화","organic":"오가닉","announcer":"아나운서","all":"공통","mj":"전공","nm":"비전공","fm":"여성","m":"남성","summary":"한판정리","heritage":"멋사 12년","completion":"수료율","alumni":"수료생 기반 내용","jobcare":"취업 지원혜택","success":"취업성공강조","instructor":"강사진","mentor":"멘토진","curriculum":"커리큘럼","project":"프로젝트","cost":"비용혜택","nonmajor":"비전공자","major":"전공자","careerchanger":"이직희망자","career":"실무 경험","firstcome":"선착순 강조","colleague":"동료","online":"온라인 라이브 클래스","offline":"오프라인","likelion":"멋사강조","foundation":"기본기","earlyclosing":"조기마감","internship":"인턴십","open":"오픈강조","concept":"컨셉","review":"후기","competency":"취업 경쟁력","bootcamp":"부트캠프 관심자 타게팅","quick":"짧은 수강기간","basicskill":"기초 스킬"};
