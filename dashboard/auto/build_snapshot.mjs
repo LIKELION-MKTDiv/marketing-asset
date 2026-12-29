@@ -176,13 +176,14 @@ function buildMedia({ historyRows, apiRows, manualRows, agencyRows, indexRows })
   const mediaContent = agg(mapped, (u) => [u.campaign, u.ad_group, u.content, u.media, u.class].join('|'),
     (u) => ({ media: u.media, class: u.class, campaign: u.campaign, ad_group: nn(u.ad_group), content: nn(u.content), cost: 0, impressions: 0, clicks: 0 }),
     (o, u) => { o.cost += u.cost; o.impressions += u.impressions; o.clicks += u.clicks; });
-  const mediaContentDaily = agg(mapped.filter((u) => u.date >= CFG.mediaFrom),
-    (u) => [u.date, u.campaign, u.ad_group, u.content, u.media].join('|'),
-    (u) => ({ media: u.media, date: u.date, campaign: u.campaign, ad_group: nn(u.ad_group), content: nn(u.content), cost: 0, imp: 0, clk: 0 }),
-    (o, u) => { o.cost += u.cost; o.imp += u.impressions; o.clk += u.clicks; });
+  // 소재 x 일자: [날짜, mediaContent 순번, 비용, 노출, 클릭]. 전체 기간을 담아 어떤 기간을 골라도 소재 표가 맞는다
+  const contentAt = new Map(mediaContent.map((r, i) => [[r.campaign, r.ad_group ?? '', r.content ?? ''].join('|'), i]));
+  const contentDaily = agg(mapped, (u) => [u.date, u.campaign, u.ad_group, u.content].join('|'),
+    (u) => [u.date, contentAt.get([u.campaign, nn(u.ad_group) ?? '', nn(u.content) ?? ''].join('|')), 0, 0, 0],
+    (o, u) => { o[2] += u.cost; o[3] += u.impressions; o[4] += u.clicks; });
 
   return {
-    mediaDaily, mediaCampaign, mediaCampDaily, mediaContent, mediaContentDaily,
+    mediaDaily, mediaCampaign, mediaCampDaily, mediaContent, contentDaily,
     stats: {
       historyRows: history.length, manualRows: manual.length, agencyRows: agency.length, apiRows: api.length,
       costBySource: srcCost,
@@ -279,18 +280,27 @@ function buildApplicants(adminRows) {
     for (const r of list) { const k = keyOf(r), s = JSON.stringify(k); let o = m.get(s); if (!o) { o = { k, users: new Set(), n: 0 }; m.set(s, o); } o.users.add(r.uid); o.n++; }
     return [...m.values()];
   };
+  // 같은 사람이 같은 과정에 같은 날 여러 번 지원하면 1명으로 센다. 지원시작, 지원완료 인원을 일자 집계와 맞추려고
+  // 대표 1건에만 날짜를 남긴다 (시작은 완료한 건, 자소서를 쓴 건 우선 / 완료는 취소한 건 우선: 지원취소 집계와 같은 기준)
+  const lead = (list, day, better) => {
+    const m = new Map();
+    for (const r of list) { if (!r[day]) continue; const k = [r.cls, r[day], r.uid, r.test].join('|'), o = m.get(k); if (!o || better(r) > better(o)) m.set(k, r); }
+    return new Set(m.values());
+  };
+  const leadS = lead(rows, 'start', (r) => (r.done ? 2 : 0) + (r.filled ? 1 : 0)), leadD = lead(rows, 'done', (r) => (r.cancelled ? 1 : 0));
+  const once = rows.map((r) => ({ ...r, start: leadS.has(r) ? r.start : null, done: leadD.has(r) ? r.done : null })).filter((r) => r.start || r.done);
   // 취소 사유는 3건 이상 나온 선택지만 그대로 두고, 직접 입력한 문장은 옮기지 않는다
   const inPeople = rows.filter((r) => r.start && r.start >= CFG.peopleFrom);
   const cancelCount = {};
   inPeople.forEach((r) => { if (r.cancelText) cancelCount[r.cancelText] = (cancelCount[r.cancelText] || 0) + 1; });
   // 개인별 행: 이름, 연락처, 이메일, 생년월일, 학교·직장 상세, 자기소개서는 담지 않는다
-  const people = inPeople.filter((r) => !r.test && r.uid).map((r) => [r.cls, r.start, r.done, r.uid, r.age, r.gender, r.status, r.pass,
+  const people = inPeople.filter((r) => !r.test && r.uid && leadS.has(r)).map((r) => [r.cls, r.start, r.done, r.uid, r.age, r.gender, r.status, r.pass,
     r.naeka === 'OTHER' ? '미응답' : r.naeka, r.job, r.cancelText ? (cancelCount[r.cancelText] >= 3 ? r.cancelText : '기타 (직접 입력)') : '']);
-  const applicant = group(rows, (r) => [r.cls, r.start, r.done, r.pass, r.status, r.test, r.cancelled]).map(({ k, users }) => ({
+  const applicant = group(once, (r) => [r.cls, r.start, r.done, r.pass, r.status, r.test, r.cancelled]).map(({ k, users }) => ({
     class: k[0], start_date: k[1], complete_date: k[2], pass_status: k[3], apply_status: k[4], is_test: k[5], is_cancelled: k[6], n: users.size }));
-  const applicantProfile = group(rows, (r) => [r.cls, r.start, r.done, r.age, r.gender, r.naeka, r.test, r.cancelled, r.job])
+  const applicantProfile = group(once, (r) => [r.cls, r.start, r.done, r.age, r.gender, r.naeka, r.test, r.cancelled, r.job])
     .map(({ k, users }) => [...k.slice(0, 8), users.size, k[8]]);
-  const essayFlag = group(rows.filter((r) => r.start), (r) => [r.cls, r.start, r.test ? 1 : 0, r.filled ? 1 : 0, r.naekaRaw]).map(({ k, n }) => [...k, n]);
+  const essayFlag = group(once.filter((r) => r.start), (r) => [r.cls, r.start, r.test ? 1 : 0, r.filled ? 1 : 0, r.naekaRaw]).map(({ k, n }) => [...k, n]);
   const real = rows.filter((r) => !r.test);
   const starts = group(real.filter((r) => r.start && r.start >= CFG.adminFrom), (r) => [r.cls, r.start]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
   const dones = group(real.filter((r) => r.done && r.done >= CFG.adminFrom), (r) => [r.cls, r.done]).map(({ k, users }) => ({ cls: k[0], date: k[1], n: users.size }));
@@ -443,6 +453,14 @@ function assemble(src, base, today) {
   const routeTypes = applicantRoutes.reduce((m, r) => { m[r[ROUTE_AT]] = (m[r[ROUTE_AT]] || 0) + 1; return m; }, {});
   const sources = buildSources(src, ap, base, kstNow());
   const ga4Campaign = mergeGa4(base.ga4Campaign, src.ga4CampaignRows, src.ga4From);
+  // 비용이 없어도 인덱스에 있고 GA4 지원 성과가 있는 캠페인은 비용 0으로 목록에 넣는다
+  const listed = new Set(media.mediaCampaign.map((r) => r.campaign));
+  for (const [, c] of ga4Campaign) {
+    const m = media.idx.map.get(c);
+    if (!m || listed.has(c)) continue;
+    listed.add(c);
+    media.mediaCampaign.push({ media: m.media, class: m.class, campaign: c, cost: 0, impressions: 0, clicks: 0, is_mapped: 1 });
+  }
   const ga4Funnel = mergeGa4((base.ga4Funnel || []).map((r) => [r[0], classOf(r[1]), ...r.slice(2)]), src.ga4FunnelRows, src.ga4From);
   const sum = (arr, f) => arr.reduce((a, r) => a + (f(r) || 0), 0);
   const maxOf = (arr) => arr.reduce((m, r) => (r[0] > m ? r[0] : m), '');
@@ -475,7 +493,7 @@ function assemble(src, base, today) {
   const next = {
     ...base, period_from: CFG.adminFrom, generatedAt: report.generatedAt, classes, classDaily,
     mediaDaily: media.mediaDaily, mediaCampaign: media.mediaCampaign, mediaCampDaily: media.mediaCampDaily,
-    mediaContent: media.mediaContent, mediaContentDaily: media.mediaContentDaily,
+    mediaContent: media.mediaContent, contentDaily: media.contentDaily, mediaContentDaily: undefined,
     applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, cancelReasons: ap.cancelReasons, hrdConfirmed: buildHrd(src.targetRows),
     sources, applicantRoutes, ga4Campaign, ga4Funnel, ga4FirstApply: [], ga4Version: CFG.ga4Version,
   };
