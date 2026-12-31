@@ -745,10 +745,12 @@ var DELTA_ON = false;
   function cumCardHtml(R) {
     var cls = allClasses().filter(function (c) { return sel.has(c); }), to = R.to > today ? today : R.to, M = {}, first = '';
     cls.forEach(function (c) { M[c] = { d: {}, first: '', hrd: [] }; });
-    var at = function (c, d) { var o = M[c]; if (!o.first || d < o.first) o.first = d; return o.d[d] || (o.d[d] = { st: 0, cp: 0, yn: 0, all: 0 }); };
+    var at = function (c, d) { var o = M[c]; if (!o.first || d < o.first) o.first = d; return o.d[d] || (o.d[d] = { st: 0, cp: 0, yn: 0, all: 0, cost: 0 }); };
     D.classDaily.forEach(function (r) { if (M[r.class] && r.date <= to && (r.apply_start || r.apply_complete)) { var o = at(r.class, r.date); o.st += r.apply_start; o.cp += r.apply_complete; } });
     (D.profile || []).forEach(function (r) { if (M[r.class] && !r.is_test && r.start_date && r.start_date <= to) { var o = at(r.class, r.start_date); o.all += r.n; if (r.naeka === 'YES' || r.naeka === 'NO') o.yn += r.n; } });
     (D.hrdDaily || []).forEach(function (r) { if (M[r[0]]) M[r[0]].hrd.push(r); });
+    // 비용은 첫 지원일 이전 사전 광고비도 더한다. 첫 지원일(first)은 바꾸지 않는다
+    D.mediaDaily.forEach(function (r) { var o = M[r.class]; if (o && r.date <= to && r.cost) (o.d[r.date] || (o.d[r.date] = { st: 0, cp: 0, yn: 0, all: 0, cost: 0 })).cost += r.cost; });
     cls.forEach(function (c) { if (M[c].first && (!first || M[c].first < first)) first = M[c].first; });
     var from = first > R.from ? first : R.from, dates = [];
     if (first) for (var d0 = from; d0 <= to; d0 = addD(d0, 1)) dates.push(d0);
@@ -756,16 +758,20 @@ var DELTA_ON = false;
     if (!dates.length) return head + '<div class="empty">이 기간에는 데이터가 없습니다.</div></section>';
     var S = {};
     cls.forEach(function (c) {
-      var o = M[c], run = { on: false, st: 0, cp: 0, yn: 0, all: 0, hrd: null }, k = 0, hi = 0, ks = Object.keys(o.d).sort();
+      var o = M[c], run = { on: false, st: 0, cp: 0, yn: 0, all: 0, cost: 0, hrd: null }, k = 0, hi = 0, ks = Object.keys(o.d).sort();
       S[c] = dates.map(function (d) {
-        while (k < ks.length && ks[k] <= d) { var x = o.d[ks[k++]]; run.on = true; run.st += x.st; run.cp += x.cp; run.yn += x.yn; run.all += x.all; }
+        while (k < ks.length && ks[k] <= d) { var x = o.d[ks[k++]]; run.st += x.st; run.cp += x.cp; run.yn += x.yn; run.all += x.all; run.cost += x.cost; }
+        run.on = !!o.first && o.first <= d;
         while (hi < o.hrd.length && o.hrd[hi][1] <= d) run.hrd = o.hrd[hi++][2];
         return Object.assign({}, run);
       });
     });
+    var unit = function (cost, n) { return cost && n ? '₩' + won(cost / n) : '-'; };
     var ROWS = [
       ['지원시작', function (v) { return won(v.st); }], ['지원완료', function (v) { return won(v.cp); }],
       ['HRD 확정 인원', function (v) { return v.hrd === null ? '-' : won(v.hrd); }],
+      ['지원시작 CPA', function (v) { return unit(v.cost, v.st); }, 1], ['지원완료 CAC', function (v) { return unit(v.cost, v.cp); }, 1],
+      ['HRD CCC', function (v) { return unit(v.cost, v.hrd); }, 1],
       ['내배카 소지율', function (v) { return pt(pct(v.yn, v.all)); }, 1], ['지원완료율', function (v) { return pt(pct(v.cp, v.st)); }, 1],
       ['HRD 등록률', function (v) { return v.hrd === null ? '-' : pt(pct(v.hrd, v.cp)); }, 1]
     ];
@@ -780,6 +786,7 @@ var DELTA_ON = false;
     return head + '<div class="tbl cum-tbl" id="cumTbl" data-nosort="1" style="max-height:640px"><table><thead><tr><th class="l c1">과정</th><th class="l c2">항목</th>' + dates.map(function (d) { return '<th>' + (yy ? d.slice(2, 4) + '/' : '') + md(d) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       cls.map(function (c, i) { return block(lbl(c), S[c], i > 0); }).join('') + '</tbody></table></div>' +
       notes([['누적', '과정의 첫 지원일부터 그 날짜까지 더한 값 (선택 기간 이전 포함)'], ['HRD 확정 인원', 'HRD넷 수강 확정 인원 (검토 대기 제외). 평일 오전에 수집하고 수집이 없는 날은 직전 값, 2026/09/04부터 기록'],
+        ['CPA, CAC, CCC', '누적 비용(VAT 포함, 첫 지원일 이전 광고비 포함) ÷ 누적 지원시작, 지원완료, HRD 확정 인원'],
         ['비율', '내배카 소지율: (YES + NO) ÷ 지원시작, 지원완료율: 지원완료 ÷ 지원시작, HRD 등록률: HRD 확정 인원 ÷ 지원완료'],
         noHrd.length && ['HRD 기록 없음', noHrd.map(function (c) { return esc(lbl(c)); }).join(', ') + ' (HRD넷 데이터 시트에 아직 없는 과정)'], todayNote(dates)]) + '</section>';
   }
