@@ -48,6 +48,7 @@ body{font-family:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',
 .cum-tbl .c2{left:92px;width:120px;min-width:120px;max-width:120px;border-right:1px solid var(--line)}
 .cum-tbl thead .c1,.cum-tbl thead .c2{z-index:3;background:#fafafa}
 .cum-tbl tbody td.c2.comp{background:#fff1e6}
+.cum-tbl tbody td.comp.rate,.cum-tbl tbody td.c2.comp.rate{background:#eaf4fd}
 @media(max-width:640px){.cum-tbl .c1,.cum-tbl .c2{padding-left:8px;padding-right:4px;font-size:12px}.cum-tbl .c1{width:66px;min-width:66px;max-width:66px;white-space:normal}.cum-tbl .c2{left:66px;width:88px;min-width:88px;max-width:88px}}
 .grid-2.eq{align-items:stretch}
 .tbl td[data-sh]::after{content:attr(data-sh);font-size:11px;color:var(--mute);margin-left:3px;font-weight:400}
@@ -772,13 +773,13 @@ var DELTA_ON = false;
       ['HRD 확정 인원', function (v) { return v.hrd === null ? '-' : won(v.hrd); }],
       ['지원시작 CPA', function (v) { return unit(v.cost, v.st); }, 1], ['지원완료 CAC', function (v) { return unit(v.cost, v.cp); }, 1],
       ['HRD CCC', function (v) { return unit(v.cost, v.hrd); }, 1],
-      ['내배카 소지율', function (v) { return pt(pct(v.yn, v.all)); }, 1], ['지원완료율', function (v) { return pt(pct(v.cp, v.st)); }, 1],
-      ['HRD 등록률', function (v) { return v.hrd === null ? '-' : pt(pct(v.hrd, v.cp)); }, 1]
+      ['내배카 소지율', function (v) { return pt(pct(v.yn, v.all)); }, 2], ['지원완료율', function (v) { return pt(pct(v.cp, v.st)); }, 2],
+      ['HRD 등록률', function (v) { return v.hrd === null ? '-' : pt(pct(v.hrd, v.cp)); }, 2]
     ];
     var block = function (name, vals, grp) {
       return ROWS.map(function (r, i) {
-        var cp = r[2] ? ' comp' : '';
-        return '<tr' + (grp && !i ? ' class="grp"' : '') + '><td class="l name c1">' + esc(name) + '</td><td class="l c2' + cp + '">' + r[0] + '</td>' + vals.map(function (v) { return '<td' + (cp ? ' class="comp"' : '') + '>' + (v.on ? r[1](v) : '-') + '</td>'; }).join('') + '</tr>';
+        var cp = r[2] ? (r[2] === 2 ? ' comp rate' : ' comp') : '';
+        return '<tr' + (grp && !i ? ' class="grp"' : '') + '><td class="l name c1">' + esc(name) + '</td><td class="l c2' + cp + '">' + r[0] + '</td>' + vals.map(function (v) { return '<td' + (cp ? ' class="' + cp.trim() + '"' : '') + '>' + (v.on ? r[1](v) : '-') + '</td>'; }).join('') + '</tr>';
       }).join('');
     };
     var yy = dates[0].slice(0, 4) !== dates[dates.length - 1].slice(0, 4);
