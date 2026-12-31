@@ -346,6 +346,17 @@ function buildHrd(targetRows) {
   return [...m.entries()];
 }
 
+// 날짜별 HRD넷 확정 인원: [과정, 날짜, 인원], 인원이 바뀐 날만 담는다.
+// 이전 배포본의 기록에 목표 시트 P열의 오늘 값을 이어 붙인다. 이전 기록이 없으면 hrd_history_seed.json(HRD넷 모니터링 시트의 과거 기록)에서 시작한다
+function updateHrdDaily(prevRows, confirmed, today) {
+  const last = new Map(), now = new Map(confirmed.filter(([, n]) => n !== null));
+  // 같은 날 여러 번 갱신하면 오늘 값은 마지막 값으로 바꾼다
+  const rows = prevRows.filter(([c, d]) => !(d === today && now.has(c)));
+  rows.forEach(([c, d, n]) => { const l = last.get(c); if (!l || d > l[0]) last.set(c, [d, n]); });
+  now.forEach((n, c) => { const l = last.get(c); if (!l || l[1] !== n) rows.push([c, today, n]); });
+  return rows.sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : a[0] < b[0] ? -1 : 1));
+}
+
 // ---------- GA4 SQL ----------
 // 세션의 첫 utm 랜딩 1건에 그 세션의 지원 이벤트를 귀속한다 (세션당 랜딩 1행이라 중복 집계 없음). 건수는 이벤트 발생 수.
 function ga4Source(columns, from) {
@@ -490,11 +501,12 @@ function assemble(src, base, today) {
   if (report.ga4.maxDate < addDays(today, -2)) problems.push('GA4 데이터가 ' + (report.ga4.maxDate || '없음') + '에서 멈춰 있습니다');
   if (ap.stats.starts < baseStarts * 0.9) problems.push(`지원시작이 ${baseStarts}건에서 ${ap.stats.starts}건으로 줄었습니다`);
   if (change > CFG.maxCostChangeRatio) problems.push(`매체 비용 변화가 ${(change * 100).toFixed(1)}%로 기준(${CFG.maxCostChangeRatio * 100}%)을 넘습니다`);
+  const hrdConfirmed = buildHrd(src.targetRows), hrdDaily = updateHrdDaily(base.hrdDaily || src.hrdSeed, hrdConfirmed, today);
   const next = {
     ...base, period_from: CFG.adminFrom, generatedAt: report.generatedAt, classes, classDaily,
     mediaDaily: media.mediaDaily, mediaCampaign: media.mediaCampaign, mediaCampDaily: media.mediaCampDaily,
     mediaContent: media.mediaContent, contentDaily: media.contentDaily, mediaContentDaily: undefined,
-    applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, cancelReasons: ap.cancelReasons, hrdConfirmed: buildHrd(src.targetRows),
+    applicant: ap.applicant, applicantProfile: ap.applicantProfile, essayFlag: ap.essayFlag, cancelReasons: ap.cancelReasons, hrdConfirmed, hrdDaily,
     sources, applicantRoutes, ga4Campaign, ga4Funnel, ga4FirstApply: [], ga4Version: CFG.ga4Version,
   };
   return { next, report, problems };
@@ -703,7 +715,8 @@ async function main() {
   const liveText = await (await fetch(CFG.liveDataUrl + '?v=' + Date.now(), { cache: 'no-store' })).text();
   const base = JSON.parse(await decryptJson(liveText, password));
   const today = kstToday();
-  const { next, report, problems } = assemble(await loadSources(token, base, today), base, today);
+  const hrdSeed = base.hrdDaily ? [] : JSON.parse(await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'hrd_history_seed.json'), 'utf8'));
+  const { next, report, problems } = assemble({ ...await loadSources(token, base, today), hrdSeed }, base, today);
   log(JSON.stringify(report, null, 2));
   await fs.writeFile(path.join(opt.out, 'build_report.json'), JSON.stringify({ ...report, problems }, null, 2));
   if (problems.length) throw new Error('안전장치 중단: ' + problems.join(' / '));
