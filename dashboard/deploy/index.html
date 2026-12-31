@@ -36,6 +36,19 @@ body{font-family:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',
 .kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:900px){.kpis.k3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpi.wide{grid-column:1/-1}
+.kpi-pair{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tbl tfoot tr.sumrow td{height:42px;padding-top:0;padding-bottom:0;vertical-align:middle}
+.mc-sum tfoot td{position:sticky;bottom:0;z-index:1;border-top:2px solid #cfcfcf}
+.mc-sum tfoot tr.sumrow td.comp{background:#fbe3d0}
+.cum-tbl table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%}
+.cum-tbl th,.cum-tbl td{min-width:64px;white-space:nowrap}
+.cum-tbl th{cursor:default}
+.cum-tbl .c1,.cum-tbl .c2{position:sticky;z-index:1;background:#fff}
+.cum-tbl .c1{left:0;width:92px;min-width:92px;max-width:92px}
+.cum-tbl .c2{left:92px;width:120px;min-width:120px;max-width:120px;border-right:1px solid var(--line)}
+.cum-tbl thead .c1,.cum-tbl thead .c2{z-index:3;background:#fafafa}
+.cum-tbl tbody td.c2.comp{background:#fff1e6}
+@media(max-width:640px){.cum-tbl .c1,.cum-tbl .c2{padding-left:8px;padding-right:4px;font-size:12px}.cum-tbl .c1{width:66px;min-width:66px;max-width:66px;white-space:normal}.cum-tbl .c2{left:66px;width:88px;min-width:88px;max-width:88px}}
 .grid-2.eq{align-items:stretch}
 .tbl td[data-sh]::after{content:attr(data-sh);font-size:11px;color:var(--mute);margin-left:3px;font-weight:400}
 .grid-3 td[data-sh]::after{content:none}
@@ -728,6 +741,48 @@ var DELTA_ON = false;
       '<div class="tbl wk-tbl' + (DELTA_ON ? ' show-delta' : '') + '" id="wkTbl" style="max-height:620px"><table><thead><tr><th class="l">과정</th><th class="l">주차</th><th class="l">기간</th><th>비용</th><th>지원시작</th><th>지원완료</th><th class="comp">지원시작CPA</th><th class="comp">지원완료CAC</th><th class="comp">지원완료율</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
       notes([['비용', 'VAT 포함'], ['주차', '매달 1~7일, 8~14일, 15~21일, 22일~말일 중 선택 기간에 든 날짜만 집계'], ['증감', '직전 주차 대비 (지원완료율은 %p)'], R.from <= today && R.to >= today && todayNote([today])]) + '</section>';
   }
+  // 일자 별 누적 성과: 과정의 첫 지원일부터 그 날짜까지 더한 값. 열은 선택 기간의 날짜, 비율도 누적 값으로 계산한다
+  function cumCardHtml(R) {
+    var cls = allClasses().filter(function (c) { return sel.has(c); }), to = R.to > today ? today : R.to, M = {}, first = '';
+    cls.forEach(function (c) { M[c] = { d: {}, first: '', hrd: [] }; });
+    var at = function (c, d) { var o = M[c]; if (!o.first || d < o.first) o.first = d; return o.d[d] || (o.d[d] = { st: 0, cp: 0, yn: 0, all: 0 }); };
+    D.classDaily.forEach(function (r) { if (M[r.class] && r.date <= to && (r.apply_start || r.apply_complete)) { var o = at(r.class, r.date); o.st += r.apply_start; o.cp += r.apply_complete; } });
+    (D.profile || []).forEach(function (r) { if (M[r.class] && !r.is_test && r.start_date && r.start_date <= to) { var o = at(r.class, r.start_date); o.all += r.n; if (r.naeka === 'YES' || r.naeka === 'NO') o.yn += r.n; } });
+    (D.hrdDaily || []).forEach(function (r) { if (M[r[0]]) M[r[0]].hrd.push(r); });
+    cls.forEach(function (c) { if (M[c].first && (!first || M[c].first < first)) first = M[c].first; });
+    var from = first > R.from ? first : R.from, dates = [];
+    if (first) for (var d0 = from; d0 <= to; d0 = addD(d0, 1)) dates.push(d0);
+    var head = '<section class="card"><div class="card-h"><h2>일자 별 누적 성과</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + '</span></div></div>';
+    if (!dates.length) return head + '<div class="empty">이 기간에는 데이터가 없습니다.</div></section>';
+    var S = {};
+    cls.forEach(function (c) {
+      var o = M[c], run = { on: false, st: 0, cp: 0, yn: 0, all: 0, hrd: null }, k = 0, hi = 0, ks = Object.keys(o.d).sort();
+      S[c] = dates.map(function (d) {
+        while (k < ks.length && ks[k] <= d) { var x = o.d[ks[k++]]; run.on = true; run.st += x.st; run.cp += x.cp; run.yn += x.yn; run.all += x.all; }
+        while (hi < o.hrd.length && o.hrd[hi][1] <= d) run.hrd = o.hrd[hi++][2];
+        return Object.assign({}, run);
+      });
+    });
+    var ROWS = [
+      ['지원시작', function (v) { return won(v.st); }], ['지원완료', function (v) { return won(v.cp); }],
+      ['HRD 확정 인원', function (v) { return v.hrd === null ? '-' : won(v.hrd); }],
+      ['내배카 소지율', function (v) { return pt(pct(v.yn, v.all)); }, 1], ['지원완료율', function (v) { return pt(pct(v.cp, v.st)); }, 1],
+      ['HRD 등록률', function (v) { return v.hrd === null ? '-' : pt(pct(v.hrd, v.cp)); }, 1]
+    ];
+    var block = function (name, vals, grp) {
+      return ROWS.map(function (r, i) {
+        var cp = r[2] ? ' comp' : '';
+        return '<tr' + (grp && !i ? ' class="grp"' : '') + '><td class="l name c1">' + esc(name) + '</td><td class="l c2' + cp + '">' + r[0] + '</td>' + vals.map(function (v) { return '<td' + (cp ? ' class="comp"' : '') + '>' + (v.on ? r[1](v) : '-') + '</td>'; }).join('') + '</tr>';
+      }).join('');
+    };
+    var yy = dates[0].slice(0, 4) !== dates[dates.length - 1].slice(0, 4);
+    var noHrd = cls.filter(function (c) { return M[c].first && !M[c].hrd.length; });
+    return head + '<div class="tbl cum-tbl" id="cumTbl" data-nosort="1" style="max-height:640px"><table><thead><tr><th class="l c1">과정</th><th class="l c2">항목</th>' + dates.map(function (d) { return '<th>' + (yy ? d.slice(2, 4) + '/' : '') + md(d) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      cls.map(function (c, i) { return block(lbl(c), S[c], i > 0); }).join('') + '</tbody></table></div>' +
+      notes([['누적', '과정의 첫 지원일부터 그 날짜까지 더한 값 (선택 기간 이전 포함)'], ['HRD 확정 인원', 'HRD넷 수강 확정 인원 (검토 대기 제외). 평일 오전에 수집하고 수집이 없는 날은 직전 값, 2026/09/04부터 기록'],
+        ['비율', '내배카 소지율: (YES + NO) ÷ 지원시작, 지원완료율: 지원완료 ÷ 지원시작, HRD 등록률: HRD 확정 인원 ÷ 지원완료'],
+        noHrd.length && ['HRD 기록 없음', noHrd.map(function (c) { return esc(lbl(c)); }).join(', ') + ' (HRD넷 데이터 시트에 아직 없는 과정)'], todayNote(dates)]) + '</section>';
+  }
     function renderSummary() {
     if (!sel.size) return noSel();
     var R = cardR('sum'), rows = rowsCD(R), a = agg(rows), pcs = perClass(R);
@@ -825,7 +880,7 @@ var DELTA_ON = false;
       '<details class="defs"><summary>시그널 기준 보기</summary>' + notes([['판단', '지원시작, 지원완료, HRD넷 등록별로 현재 단가가 목표 단가보다 얼마나 높은지'], ['<span class="sig-ok">양호</span>', '20% 이하 (목표보다 낮은 경우 포함)'], ['<span class="sig-mid">중간</span>', '20% 초과, 50% 이하'], ['<span class="sig-bad">위험</span>', '50% 초과'], ['목표 단가', '총 예산 ÷ 목표 인원'], ['현재 단가', '선택 기간 비용 ÷ 실제 인원'], ['- 표시', '실제 인원이 0명이거나 목표, 예산이 없는 과정'], ['HRD넷', '인원은 누적, 비용은 선택 기간만 반영되어 전체 기간에서 확인 권장']]) + '</details></section>' +
       '<div class="grid-2"><section class="card"><div class="card-h"><h2>일자별 비용</h2></div>' + barChart(dd.map(function (r) { return { l: md(r.date), v: r.cost, part: r.date > today }; }), mShort) + notes([['비용', 'VAT 포함'], dd.some(function (r) { return r.date > today; }) && ['옅은 막대', '오늘 이후 날짜에 예약된 비용']]) + '</section>' +
       trendCard(dd.filter(function (r) { return r.date <= today; })) + '</div>' +
-      weekCardHtml(R) + '<section class="card"><div class="card-h"><h2>과정 심화 (일자별)</h2><span class="hint">과정명을 누르면 펼쳐집니다</span></div>' + det + notes([['비용', 'VAT 포함'], ['지원완료율', '그날 지원완료 ÷ 그날 지원시작 (100% 초과 가능)']]) + '</section>' + fcHtml;
+      weekCardHtml(R) + '<section class="card"><div class="card-h"><h2>과정 심화 (일자별)</h2><span class="hint">과정명을 누르면 펼쳐집니다</span></div>' + det + notes([['비용', 'VAT 포함'], ['지원완료율', '그날 지원완료 ÷ 그날 지원시작 (100% 초과 가능)']]) + '</section>' + fcHtml + cumCardHtml(R);
   }
 
   var prepGA4 = function (X) {
@@ -1042,7 +1097,8 @@ var DELTA_ON = false;
       kp('지원취소', won(aA.cn) + '명', '지원완료 중 취소 상태'),
       kp('지원취소율', pctOf(aA.cn, aA.cp), '지원취소 ÷ 지원완료'),
       kp('지원취소 제외 지원완료', won(aA.cp - aA.cn) + '명', '지원완료 - 지원취소'),
-      kp('내배카 소지율', pctOf(ynN, totP), '(YES + NO ' + won(ynN) + '명) ÷ 지원시작 ' + won(totP) + '명', true)
+      '<div class="kpi-pair">' + kp('내배카 소지율', pctOf(ynN, totP), '(YES + NO ' + won(ynN) + '명) ÷ 지원시작 ' + won(totP) + '명') +
+        kp('광고비 (VAT 포함)', '₩' + won(aA.cost), '선택한 과정과 기간의 매체 비용 합계') + '</div>'
     ].join('');
     var tblRows = function (key, labels) {
       return labels.map(function (x) {
@@ -1591,6 +1647,18 @@ var DELTA_ON = false;
       var cpm = r.impressions ? r.cost / r.impressions * 1000 : null, cpc = r.clicks ? r.cost / r.clicks : null;
       return '<tr data-act="mcPick" data-c="' + esc(r.campaign) + '"' + (MC_PICK === r.campaign ? ' class="mcpick"' : '') + '><td class="l" title="' + esc(r.campaign) + '">' + esc(r.campaign) + '</td><td>₩' + won(r.cost) + '</td><td>' + won(r.impressions) + '</td><td>' + won(r.clicks) + '</td><td>' + (cpm === null ? '-' : '₩' + won(cpm)) + '</td><td>' + pt(pct(r.clicks, r.impressions), 2) + '</td><td>' + (cpc === null ? '-' : '₩' + won(cpc)) + '</td></tr>';
     }).join('');
+    // 합계 행: 비율과 단가는 행 평균이 아니라 합계로 다시 계산한다
+    var sumOf = function (list) {
+      var o = { cost: 0, imp: 0, clk: 0, g: newG() };
+      list.forEach(function (r) { var g = gAll[r.campaign] || newG(); o.cost += r.cost; o.imp += r.impressions || 0; o.clk += r.clicks || 0; o.g.btn += g.btn; o.g.pv += g.pv; o.g.cp += g.cp; });
+      return o;
+    };
+    var foot = function (cells) { return '<tfoot><tr class="sumrow">' + cells + '</tr></tfoot>'; };
+    var mS = mList.reduce(function (o, r) { o.cost += r.cost; o.imp += r.imp; o.clk += r.clk; o.g.btn += r.btn; o.g.pv += r.pv; o.g.cp += r.cp; return o; }, sumOf([]));
+    var cS = sumOf(f), iS = sumOf(fAll);
+    var mFt = mList.length ? foot('<td class="l">합계</td>' + effRow(mS.cost, mS.imp, mS.clk, mS.g)) : '';
+    var cFt = f.length ? foot('<td class="l">합계</td><td class="l"></td><td class="l">' + (mcQ ? '검색 결과 ' : '') + '캠페인 ' + won(f.length) + '개</td>' + effRow(cS.cost, cS.imp, cS.clk, cS.g)) : '';
+    var iFt = fAll.length ? foot('<td class="l">합계</td><td>₩' + won(iS.cost) + '</td><td>' + won(iS.imp) + '</td><td>' + won(iS.clk) + '</td><td>' + (iS.imp ? '₩' + won(iS.cost / iS.imp * 1000) : '-') + '</td><td>' + pt(pct(iS.clk, iS.imp), 2) + '</td><td>' + (iS.clk ? '₩' + won(iS.cost / iS.clk) : '-') + '</td>') : '';
     var pickNotice = MC_PICK ? '<div class="notice" style="margin:0 0 8px">선택한 캠페인: <b>' + esc(MC_PICK) + '</b> (아래 일자별 표에 적용됨) <button type="button" class="chg" data-act="mcPick" data-c="' + esc(MC_PICK) + '">선택 해제</button></div>' : '';
     var mcdMap = {}; (D.mediaCampDaily || []).forEach(function (x) { mcdMap[x.date + '|' + x.campaign] = x; });
     var mcdReady = !!(D.mediaCampDaily && D.mediaCampDaily.length);
@@ -1631,9 +1699,9 @@ var DELTA_ON = false;
     return pageHead('매체', '선택한 과정에 연결된 캠페인의 성과') +
       '<div class="grid-21 kpi-wide"><section class="card">' + cardHead('mc', '핵심 지표', R) + '<div class="kpis k3">' + kpiH + '</div>' + notes([['지원 지표', 'GA4 기준, 광고 유입만 집계'], ['제외', '과정에 연결되지 않은 캠페인']]) + '</section>' +
       trendCard(dd, undefined, { title: '일자별 지원 추이 (GA4)', cpaL: '지원시작CPA', cacL: '지원완료CAC', unit: '건', lineN: 'GA4 기준' }) + '</div>' +
-      '<section class="card"><div class="card-h"><h2>매체 별 지원 효율</h2><span class="hint">' + esc(R.text) + '</span></div><div class="tbl"><table><thead><tr><th class="l">매체</th>' + effTh + '</tr></thead><tbody>' + mTr + '</tbody></table></div></section>' +
-      '<section class="card"><div class="card-h"><h2>캠페인 별 지원 효율</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + '</span><input class="search" id="mcq" placeholder="캠페인·매체·과정 검색" value="' + esc(mcQ) + '"></div></div>' + pickNotice + '<div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">과정</th><th class="l">매체</th><th class="l">캠페인</th>' + effTh + '</tr></thead><tbody>' + (cTr || noCamp(14)) + '</tbody></table></div>' + notes([['지원 지표', 'GA4 utm 캠페인 기준'], ['조작', '행을 누르면 아래 일자별 표에 그 캠페인만 표시, 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>' +
-      '<section class="card"><div class="card-h"><h2>캠페인 별 유입 효율</h2><span class="hint">' + esc(R.text) + '</span></div><div class="tbl" style="max-height:520px"><table><thead><tr><th class="l">캠페인</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + (iTr || noCamp(7)) + '</tbody></table></div></section>' + dailySection;
+      '<section class="card"><div class="card-h"><h2>매체 별 지원 효율</h2><span class="hint">' + esc(R.text) + '</span></div><div class="tbl mc-sum"><table><thead><tr><th class="l">매체</th>' + effTh + '</tr></thead><tbody>' + mTr + '</tbody>' + mFt + '</table></div></section>' +
+      '<section class="card"><div class="card-h"><h2>캠페인 별 지원 효율</h2><div class="card-ctl"><span class="hint">' + esc(R.text) + '</span><input class="search" id="mcq" placeholder="캠페인·매체·과정 검색" value="' + esc(mcQ) + '"></div></div>' + pickNotice + '<div class="tbl mc-sum" style="max-height:520px"><table><thead><tr><th class="l">과정</th><th class="l">매체</th><th class="l">캠페인</th>' + effTh + '</tr></thead><tbody>' + (cTr || noCamp(14)) + '</tbody>' + cFt + '</table></div>' + notes([['지원 지표', 'GA4 utm 캠페인 기준'], ['조작', '행을 누르면 아래 일자별 표에 그 캠페인만 표시, 끌면 범위를 골라 복사 (Ctrl+C)']]) + '</section>' +
+      '<section class="card"><div class="card-h"><h2>캠페인 별 유입 효율</h2><span class="hint">' + esc(R.text) + '</span></div><div class="tbl mc-sum" style="max-height:520px"><table><thead><tr><th class="l">캠페인</th><th>비용</th><th>노출</th><th>클릭</th><th>CPM</th><th>CTR</th><th>CPC</th></tr></thead><tbody>' + (iTr || noCamp(7)) + '</tbody>' + iFt + '</table></div></section>' + dailySection;
   }
 
   var TAG_LABEL = {"i":"이미지","v":"비디오","slide":"슬라이드","object":"오브젝트","human":"인물","text":"텍스트","ai":"AI 생성","selfcam":"셀프캠","student":"수강생 인터뷰","interview":"인터뷰","im":"이미지 기반/영상화","organic":"오가닉","announcer":"아나운서","all":"공통","mj":"전공","nm":"비전공","fm":"여성","m":"남성","summary":"한판정리","heritage":"멋사 12년","completion":"수료율","alumni":"수료생 기반 내용","jobcare":"취업 지원혜택","success":"취업성공강조","instructor":"강사진","mentor":"멘토진","curriculum":"커리큘럼","project":"프로젝트","cost":"비용혜택","nonmajor":"비전공자","major":"전공자","careerchanger":"이직희망자","career":"실무 경험","firstcome":"선착순 강조","colleague":"동료","online":"온라인 라이브 클래스","offline":"오프라인","likelion":"멋사강조","foundation":"기본기","earlyclosing":"조기마감","internship":"인턴십","open":"오픈강조","concept":"컨셉","review":"후기","competency":"취업 경쟁력","bootcamp":"부트캠프 관심자 타게팅","quick":"짧은 수강기간","basicskill":"기초 스킬"};
@@ -1935,6 +2003,7 @@ var DELTA_ON = false;
     $('#app').innerHTML = RENDER[r]();
     fitKpis();
     hydrateThumbs();
+    var cumT = document.getElementById('cumTbl'); if (cumT) cumT.scrollLeft = cumT.scrollWidth; // 최근 날짜가 먼저 보이게
     if (act) { var el = document.getElementById(act); if (el) { el.focus(); try { if (pos !== null) el.setSelectionRange(pos, pos); } catch (e) {} } }
   }
 
@@ -2002,6 +2071,7 @@ else if (a === 'tog') toggle(t.getAttribute('data-c'));
     }
     var th = e.target.closest && e.target.closest('#app .tbl th');
     if (th) {
+      if (th.closest('[data-nosort]')) return;
       if (th.closest('#routes')) { var ci2 = RT_COLS[Array.prototype.indexOf.call(th.parentNode.children, th)].i; RTS = { i: ci2, dir: RTS && RTS.i === ci2 && RTS.dir === 'asc' ? 'desc' : 'asc' }; rtRefresh(); return; }
       var table = th.closest('table'), idx = Array.prototype.indexOf.call(th.parentNode.children, th);
       var asc = th.getAttribute('data-dir') !== 'asc';
